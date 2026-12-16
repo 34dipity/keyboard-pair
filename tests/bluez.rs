@@ -6,6 +6,50 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
+    use gio::glib::{Variant, prelude::*, variant::ObjectPath};
+    use std::collections::BTreeMap;
+    use std::{cell::Cell, rc::Rc};
+    run(async |bus| {
+        let service = bus.bluez();
+        let visible = Rc::new(Cell::new(false));
+        let state = visible.clone();
+        inventory(&service, move || {
+            if state.get() {
+                return devices(true, true);
+            }
+            let radio = ObjectPath::try_from(support::ADAPTER).unwrap();
+            let props: BTreeMap<_, Variant> = BTreeMap::from([("Powered", true.to_variant())]);
+            (BTreeMap::from([(
+                radio,
+                BTreeMap::from([("org.bluez.Adapter1", props)]),
+            )]),)
+                .to_variant()
+        });
+        let discovered = visible.clone();
+        support::serve(
+            &service,
+            support::ADAPTER,
+            "org.bluez.Adapter1",
+            "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+            move |method, _, reply| {
+                discovered.set(method == "StartDiscovery");
+                reply.return_value(None);
+            },
+        );
+        let mut command = bus.terminal("REALFORCE_1");
+        let output = gio::spawn_blocking(move || command.output().unwrap())
+            .await
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("Fn+P") && text.contains("Fn+1"), "{text}");
+        assert!(text.contains("REALFORCE_1    hci0/4455    Connected"));
+        assert!(!visible.get());
+    });
+}
+
+#[test]
 fn interrupt_stops_only_the_active_scan() {
     use std::cell::RefCell;
     use std::process::{Command, Stdio};
