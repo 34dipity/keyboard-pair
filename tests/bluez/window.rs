@@ -4,6 +4,34 @@ use gtk::prelude::*;
 use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+fn press(window: &gtk::Window, key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType) -> bool {
+    let keys = window
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .filter_map(|c| c.unwrap().downcast::<gtk::EventControllerKey>().ok())
+        .find(|c| c.name().as_deref() == Some("Keyboard Pairing"))
+        .expect("Missing shortcut controller");
+    keys.emit_by_name("key-pressed", &[&key, &0_u32, &modifiers])
+}
+
+#[gtk::test]
+async fn shortcuts_operate_the_window_and_leave_unrelated_keys_alone() {
+    use gtk::gdk::{Key, ModifierType};
+    let bus = Bus::start();
+    let service = bus.bluez();
+    inventory(&service, || devices(false, false));
+    support::adapter(&service);
+    let window = open(&bus);
+    wait_for(|| label(&window, "Available")).await;
+    assert!(!press(&window, Key::w, ModifierType::empty()));
+    assert!(press(&window, Key::r, ModifierType::CONTROL_MASK));
+    wait_for(|| label(&window, "Scanning")).await;
+    assert!(press(&window, Key::Escape, ModifierType::empty()));
+    wait_for(|| !label(&window, "Scanning")).await;
+    assert!(press(&window, Key::w, ModifierType::CONTROL_MASK));
+    wait_for(|| !window.is_visible()).await;
+}
+
 #[gtk::test]
 async fn cancel_or_close_clears_the_prompt_and_waits_for_cleanup() {
     for close in [false, true] {
