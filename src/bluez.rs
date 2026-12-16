@@ -1,4 +1,4 @@
-use crate::devices::{InvalidSnapshot, Inventory};
+use crate::devices::{InvalidSnapshot, Inventory, Keyboard, Link};
 use gio::glib::{self, Variant, prelude::*};
 use gio::{DBusCallFlags, DBusConnection};
 
@@ -6,6 +6,14 @@ const CONTROL_MS: i32 = 5_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Keyboard unavailable. Wake it up and scan again.")]
+    Missing,
+    #[error("The keyboard is blocked in Bluetooth settings.")]
+    Blocked,
+    #[error("The keyboard needs pairing. Scan again to select it.")]
+    NotSaved,
+    #[error("The keyboard is paired but disconnected. Wake it up and try again.")]
+    Disconnected,
     #[error("Bluetooth is unavailable. Start the Bluetooth service and try again.")]
     Unavailable(#[source] glib::Error),
     #[error("Bluetooth could not complete {0}. Try again.")]
@@ -20,6 +28,32 @@ pub struct Bluez {
 }
 
 impl Bluez {
+    async fn refresh(&self, selected: &Keyboard) -> Result<Keyboard, Error> {
+        self.inventory()
+            .await?
+            .keyboards
+            .into_iter()
+            .find(|k| k.path == selected.path)
+            .ok_or(Error::Missing)
+    }
+
+    pub async fn connect(&self, selected: &Keyboard) -> Result<Keyboard, Error> {
+        let current = self.refresh(selected).await?;
+        match current.link {
+            Link::Blocked => return Err(Error::Blocked),
+            Link::Available => return Err(Error::NotSaved),
+            Link::Connected => return Ok(current),
+            Link::Saved => {}
+        }
+        self.call(&current.path, "org.bluez.Device1", "Connect", None, 30_000)
+            .await?;
+        let after = self.refresh(&current).await?;
+        if after.link != Link::Connected {
+            return Err(Error::Disconnected);
+        }
+        Ok(after)
+    }
+
     pub async fn system() -> Result<Self, Error> {
         let address =
             gio::dbus_address_get_for_bus_sync(gio::BusType::System, None::<&gio::Cancellable>)
