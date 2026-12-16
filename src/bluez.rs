@@ -187,6 +187,13 @@ impl Bluez {
                 CONTROL_MS,
             )
             .await?;
-        Ok(Inventory::decode(&reply)?)
+        let snapshot = Inventory::decode(&reply)?;
+        if !snapshot.has_adapter {
+            return Err(Error::NoRadio);
+        }
+        if snapshot.powered.is_empty() {
+            return Err(Error::PoweredOff);
+        }
+        Ok(snapshot)
     }
 }
