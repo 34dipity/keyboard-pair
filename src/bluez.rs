@@ -213,3 +213,30 @@ fn active_inventory(reply: &Variant) -> Result<Inventory, Error> {
     }
     Ok(snapshot)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gio::glib::variant::ObjectPath;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn adapter_readiness_uses_the_current_snapshot() {
+        let mut radios = BTreeMap::new();
+        let empty = (radios.clone(),).to_variant();
+        assert!(matches!(active_inventory(&empty), Err(Error::NoRadio)));
+        for (index, powered) in [(0, false), (1, true)] {
+            let radio = ObjectPath::try_from(format!("/org/bluez/hci{index}")).unwrap();
+            let properties = BTreeMap::from([("Powered", powered.to_variant())]);
+            radios.insert(radio, BTreeMap::from([("org.bluez.Adapter1", properties)]));
+            let state = active_inventory(&(radios.clone(),).to_variant());
+            if powered {
+                let adapters = state.unwrap().powered;
+                assert_eq!(adapters.len(), 1);
+                assert_eq!(adapters[0].as_str(), "/org/bluez/hci1");
+            } else {
+                assert!(matches!(state, Err(Error::PoweredOff)));
+            }
+        }
+    }
+}
