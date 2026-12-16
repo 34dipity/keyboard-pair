@@ -6,6 +6,7 @@ type Objects = BTreeMap<ObjectPath, BTreeMap<String, Properties>>;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Link {
+    Blocked,
     Available,
     Saved,
     Connected,
@@ -64,10 +65,19 @@ impl Inventory {
                     .and_then(Variant::get::<bool>)
                     .ok_or(InvalidSnapshot)
             };
-            let link = match (flag("Paired")?, flag("Connected")?) {
-                (false, _) => Link::Available,
-                (true, false) => Link::Saved,
-                (true, true) => Link::Connected,
+            let optional = |key| {
+                if props.contains_key(key) {
+                    flag(key)
+                } else {
+                    Ok(false)
+                }
+            };
+            let saved = flag("Paired")? || optional("Bonded")?;
+            let link = match (optional("Blocked")?, saved, flag("Connected")?) {
+                (true, _, _) => Link::Blocked,
+                (false, false, _) => Link::Available,
+                (false, true, false) => Link::Saved,
+                (false, true, true) => Link::Connected,
             };
             keyboards.push(Keyboard {
                 path,
