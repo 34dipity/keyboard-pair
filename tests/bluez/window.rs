@@ -5,6 +5,35 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn idle_choices_expire_when_bluez_restarts() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    inventory(&service, || devices(false, false));
+    let window = open(&bus);
+    wait_for(|| label(&window, "Available")).await;
+    let stale = button(&window, "Pair");
+    let replacement = bus.replace_bluez(&service);
+    support::adapter(&replacement);
+    inventory(&replacement, || {
+        support::devices_named("Travel", true, true)
+    });
+    let cleared = glib::future_with_timeout(
+        Duration::from_secs(1),
+        wait_for(|| label(&window, "Bluetooth service changed")),
+    )
+    .await;
+    assert!(cleared.is_ok(), "idle window kept the old keyboard");
+    assert!(!label(&window, "REALFORCE_1"));
+    assert!(!label(&window, "Travel"));
+    stale.emit_clicked();
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Travel") && label(&window, "Scanning")).await;
+    assert!(label(&window, "Connected"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn daemon_loss_drops_stale_scan_results() {
     for scanning in [true, false] {
         let bus = Bus::start();
