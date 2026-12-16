@@ -140,12 +140,7 @@ pub fn devices(paired: bool, connected: bool) -> Variant {
 
 pub fn devices_named(name: &str, paired: bool, connected: bool) -> Variant {
     let adapter = BTreeMap::from([("Powered", true.to_variant())]);
-    let keyboard = BTreeMap::from([
-        ("Name", name.to_variant()),
-        ("Appearance", 0x03c1_u16.to_variant()),
-        ("Paired", paired.to_variant()),
-        ("Connected", connected.to_variant()),
-    ]);
+    let keyboard = keyboard_properties(name, paired, connected);
     let objects = BTreeMap::from([
         (
             ObjectPath::try_from(ADAPTER).unwrap(),
@@ -157,4 +152,17 @@ pub fn devices_named(name: &str, paired: bool, connected: bool) -> Variant {
         ),
     ]);
     (objects,).to_variant()
+}
+
+pub fn keyboard_properties(
+    name: &str,
+    paired: bool,
+    connected: bool,
+) -> BTreeMap<&'static str, Variant> {
+    BTreeMap::from([
+        ("Name", name.to_variant()),
+        ("Appearance", 0x03c1_u16.to_variant()),
+        ("Paired", paired.to_variant()),
+        ("Connected", connected.to_variant()),
+    ])
 }

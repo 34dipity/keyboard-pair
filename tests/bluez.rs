@@ -126,11 +126,30 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
     use std::{cell::Cell, rc::Rc};
     run(async |bus| {
         let service = bus.bluez();
-        let visible = Rc::new(Cell::new(false));
-        let state = visible.clone();
+        let scanning = Rc::new(Cell::new(false));
+        let state = scanning.clone();
+        let announced = Cell::new(false);
+        let sender = service.downgrade();
         inventory(&service, move || {
-            if state.get() {
+            if announced.get() {
                 return devices(true, true);
+            }
+            if state.get() {
+                let path = ObjectPath::try_from(support::DEVICE).unwrap();
+                let props = support::keyboard_properties("REALFORCE_1", true, true);
+                let added = (path, BTreeMap::from([("org.bluez.Device1", props)])).to_variant();
+                sender
+                    .upgrade()
+                    .unwrap()
+                    .emit_signal(
+                        None,
+                        "/",
+                        "org.freedesktop.DBus.ObjectManager",
+                        "InterfacesAdded",
+                        Some(&added),
+                    )
+                    .unwrap();
+                announced.set(true);
             }
             let radio = ObjectPath::try_from(support::ADAPTER).unwrap();
             let props: BTreeMap<_, Variant> = BTreeMap::from([("Powered", true.to_variant())]);
@@ -149,7 +168,7 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
             "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
             move |method, _, reply| {
                 if method == "StartDiscovery" {
-                    visible.set(true);
+                    scanning.set(true);
                 } else {
                     stopped_on_bus.set(true);
                 }
