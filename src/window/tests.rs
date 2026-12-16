@@ -192,6 +192,7 @@ use crate::devices::{Keyboard, Link};
 
 fn keyboard(slot: u8, link: Link) -> Keyboard {
     Keyboard {
+        advertised: None,
         path: gio::glib::variant::ObjectPath::try_from(format!(
             "/org/bluez/hci0/dev_00_11_22_33_44_0{slot}"
         ))

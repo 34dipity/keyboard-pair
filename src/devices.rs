@@ -26,6 +26,7 @@ impl Link {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Keyboard {
     pub(crate) path: ObjectPath,
+    pub(crate) advertised: Option<String>,
     pub id: String,
     pub name: String,
     pub link: Link,
@@ -69,10 +70,13 @@ pub struct Inventory {
 
 impl Inventory {
     pub fn find(&self, query: &str) -> Result<Option<&Keyboard>, Ambiguous> {
-        let mut matches = self
-            .keyboards
-            .iter()
-            .filter(|k| k.id.eq_ignore_ascii_case(query) || k.name.eq_ignore_ascii_case(query));
+        let mut matches = self.keyboards.iter().filter(|k| {
+            k.id.eq_ignore_ascii_case(query)
+                || k.name.eq_ignore_ascii_case(query)
+                || k.advertised
+                    .as_deref()
+                    .is_some_and(|n| n.eq_ignore_ascii_case(query))
+        });
         let first = matches.next();
         if matches.next().is_some() {
             return Err(Ambiguous);
@@ -109,7 +113,14 @@ impl Inventory {
             let low = parts.next().ok_or(InvalidSnapshot)?;
             let high = parts.next().ok_or(InvalidSnapshot)?;
             let id = format!("{adapter}/{high}{low}");
-            let name = label(props.get("Name").and_then(Variant::str).unwrap_or_default());
+            let advertised = props.get("Name").and_then(Variant::str).map(label);
+            let name = props
+                .get("Alias")
+                .and_then(Variant::str)
+                .filter(|name| !name.trim().is_empty())
+                .map(label)
+                .or_else(|| advertised.clone())
+                .unwrap_or_else(|| "Keyboard".to_owned());
             let flag = |key: &str| {
                 props
                     .get(key)
@@ -136,6 +147,7 @@ impl Inventory {
                 .and_then(Variant::get::<u8>)
                 .filter(|value| *value <= 100);
             keyboards.push(Keyboard {
+                advertised: advertised.filter(|value| value != &name),
                 battery,
                 path,
                 id,
@@ -143,8 +155,12 @@ impl Inventory {
                 link,
             });
         }
-        keyboards
-            .sort_by_cached_key(|k| (realforce_slot(&k.name).is_none(), k.name.to_lowercase()));
+        keyboards.sort_by_cached_key(|k| {
+            (
+                realforce_slot(k.advertised.as_deref().unwrap_or(&k.name)).is_none(),
+                k.name.to_lowercase(),
+            )
+        });
         Ok(Self {
             keyboards,
             has_adapter,
