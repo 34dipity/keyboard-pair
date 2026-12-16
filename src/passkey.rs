@@ -32,6 +32,22 @@ mod tests {
     use super::Passkey;
 
     #[test]
+    fn every_numeric_code_round_trips_with_six_decimal_digits() {
+        for number in 0..=999_999 {
+            let entered = (number % 7) as u16;
+            let code = Passkey::number(number, entered).unwrap();
+            let digits = code.digits();
+            assert_eq!(digits.len(), 6);
+            assert!(digits.bytes().all(|byte| byte.is_ascii_digit()));
+            assert_eq!(digits.parse::<u32>().unwrap(), number);
+            assert_eq!(code.entered(), Some(entered));
+            let pin = Passkey::pin(digits).unwrap();
+            assert_eq!(pin.digits(), digits);
+            assert_eq!(pin.entered(), None);
+        }
+    }
+
+    #[test]
     fn legacy_pin_must_be_six_ascii_digits() {
         let code = Passkey::pin("012340").unwrap();
         assert_eq!(code.digits(), "012340");
