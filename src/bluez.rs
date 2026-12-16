@@ -112,6 +112,7 @@ impl Bluez {
     pub async fn connect(&self, selected: &Keyboard) -> Result<Keyboard, Error> {
         let current = self.refresh(selected).await?;
         match current.link {
+            Link::Disabled => return Err(Error::PoweredOff),
             Link::Blocked => return Err(Error::Blocked),
             Link::Available => return Err(Error::NotSaved),
             Link::Connected => return Ok(current),

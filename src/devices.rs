@@ -7,6 +7,7 @@ type Objects = BTreeMap<ObjectPath, BTreeMap<String, Properties>>;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Link {
     Blocked,
+    Disabled,
     Available,
     Saved,
     Connected,
@@ -16,6 +17,7 @@ impl Link {
     pub fn label(self) -> &'static str {
         match self {
             Self::Blocked => "Blocked",
+            Self::Disabled => "Bluetooth off",
             Self::Available => "Available",
             Self::Saved => "Paired",
             Self::Connected => "Connected",
@@ -149,6 +151,14 @@ impl Inventory {
                 name,
                 link,
             });
+        }
+        if has_adapter {
+            for keyboard in &mut keyboards {
+                let (parent, _) = keyboard.path.rsplit_once('/').ok_or(InvalidSnapshot)?;
+                if !powered.iter().any(|path| path.as_str() == parent) {
+                    keyboard.link = Link::Disabled;
+                }
+            }
         }
         keyboards.sort_by_cached_key(|k| {
             (

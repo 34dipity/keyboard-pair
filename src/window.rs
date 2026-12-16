@@ -162,7 +162,7 @@ impl View {
             let action = match keyboard.link {
                 Link::Available => Some("Pair"),
                 Link::Saved => Some("Connect"),
-                Link::Blocked | Link::Connected => None,
+                Link::Blocked | Link::Disabled | Link::Connected => None,
             };
             if let Some(action) = action {
                 let button = gtk::Button::with_label(action);
