@@ -12,6 +12,17 @@ pub enum Link {
     Connected,
 }
 
+impl Link {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Blocked => "Blocked",
+            Self::Available => "Available",
+            Self::Saved => "Paired",
+            Self::Connected => "Connected",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Keyboard {
     pub(crate) path: ObjectPath,

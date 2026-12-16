@@ -20,6 +20,21 @@ pub struct Bluez {
 }
 
 impl Bluez {
+    pub async fn system() -> Result<Self, Error> {
+        let address =
+            gio::dbus_address_get_for_bus_sync(gio::BusType::System, None::<&gio::Cancellable>)
+                .map_err(Error::Unavailable)?;
+        let connection = DBusConnection::for_address_future(
+            &address,
+            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+                | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
+            None,
+        )
+        .await
+        .map_err(Error::Unavailable)?;
+        Self::on(connection).await
+    }
+
     pub async fn on(connection: DBusConnection) -> Result<Self, Error> {
         let reply = connection
             .call_future(
