@@ -4,6 +4,37 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn scans_until_selection_and_stops_only_its_session() {
+    run(async |bus| {
+        let service = bus.bluez();
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = calls.clone();
+        support::serve(
+            &service,
+            support::ADAPTER,
+            "org.bluez.Adapter1",
+            "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+            move |method, _, request| {
+                seen.borrow_mut().push(method.to_owned());
+                request.return_value(None);
+            },
+        );
+        inventory(&service, || devices(false, false));
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let mut names = Vec::new();
+        client
+            .scan(std::future::pending(), |state| {
+                names.push(state.keyboards[0].name.clone());
+                Ok(true)
+            })
+            .await
+            .unwrap();
+        assert_eq!(names, ["REALFORCE_1"]);
+        assert_eq!(*calls.borrow(), ["StartDiscovery", "StopDiscovery"]);
+    });
+}
+
+#[test]
 fn reconnects_saved_keyboards_and_leaves_active_connections_alone() {
     run(async |bus| {
         let service = bus.bluez();
