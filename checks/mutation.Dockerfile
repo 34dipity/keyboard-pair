@@ -8,8 +8,8 @@ RUN cd /tmp && printf '%s  %s\n' \
     && tar -xzf cargo-mutants-x86_64-unknown-linux-gnu.tar.gz -C /usr/local/bin cargo-mutants \
     && tar -xzf just-1.59.0-x86_64-unknown-linux-musl.tar.gz -C /usr/local/bin just
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    dbus-daemon desktop-file-utils fonts-dejavu-core gtk-update-icon-cache libglib2.0-bin \
-    libgtk-3-bin libgtk-4-dev pkg-config util-linux xauth xdotool xvfb
+    at-spi2-core dbus-daemon desktop-file-utils fonts-dejavu-core gtk-update-icon-cache \
+    libglib2.0-bin libgtk-3-bin libgtk-4-dev librsvg2-common pkg-config util-linux xauth xdotool xvfb
 ARG uid=1000
 ENV HOME=/home/tester CARGO_HOME=/home/tester/cargo CARGO_BUILD_JOBS=1
 WORKDIR /work
