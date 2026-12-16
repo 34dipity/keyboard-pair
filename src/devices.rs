@@ -107,12 +107,7 @@ impl Inventory {
             else {
                 continue;
             };
-            let (parent, device) = path.rsplit_once('/').ok_or(InvalidSnapshot)?;
-            let adapter = parent.rsplit('/').next().ok_or(InvalidSnapshot)?;
-            let mut parts = device.rsplit('_');
-            let low = parts.next().ok_or(InvalidSnapshot)?;
-            let high = parts.next().ok_or(InvalidSnapshot)?;
-            let id = format!("{adapter}/{high}{low}");
+            let id = device_id(&path, props).ok_or(InvalidSnapshot)?;
             let advertised = props.get("Name").and_then(Variant::str).map(label);
             let name = props
                 .get("Alias")
@@ -167,6 +162,34 @@ impl Inventory {
             powered,
         })
     }
+}
+
+fn device_id(path: &ObjectPath, properties: &Properties) -> Option<String> {
+    let (parent, device) = path.rsplit_once('/')?;
+    if let Some(value) = properties.get("Adapter")
+        && value.get::<ObjectPath>()?.as_str() != parent
+    {
+        return None;
+    }
+    let adapter = parent.rsplit('/').next()?;
+    let index = adapter.strip_prefix("hci")?;
+    if index.is_empty() || !index.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let parts: Vec<_> = device.strip_prefix("dev_")?.split('_').collect();
+    let [_, _, _, _, high, low] = parts.as_slice() else {
+        return None;
+    };
+    parts
+        .iter()
+        .all(|part| part.len() == 2 && part.bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| {
+            format!(
+                "{adapter}/{}{}",
+                high.to_ascii_uppercase(),
+                low.to_ascii_uppercase()
+            )
+        })
 }
 
 fn label(name: &str) -> String {
