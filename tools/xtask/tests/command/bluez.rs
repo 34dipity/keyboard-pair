@@ -15,9 +15,21 @@ const MANAGER: &str = r#"<node>
   <method name="RegisterAgent"><arg type="o" direction="in"/><arg type="s"/></method>
   <method name="UnregisterAgent"><arg type="o"/></method>
 </interface>
+<node name="profiles"/><node name="hci3"/>
+</node>"#;
+
+const ADAPTER: &str = r#"<node>
+<interface name="org.bluez.Adapter1">
+  <method name="StartDiscovery"/><method name="StopDiscovery"/>
+  <property name="Powered" type="b" access="readwrite"/>
+</interface>
 </node>"#;
 
 fn check(root: &str, manager: &str) -> Output {
+    radio(root, manager, ADAPTER)
+}
+
+fn radio(root: &str, manager: &str, adapter: &str) -> Output {
     let project = Project::new();
     project.write("busctl",r#"#!/bin/sh
 test "$#" = 7 || exit 41
@@ -25,6 +37,7 @@ test "$1 $2 $3 $4 $5 $6" = "--system --auto-start=no --no-pager --xml-interface 
 case "$7" in
   /) printf '%s' "$ROOT_XML" ;;
   /org/bluez) printf '%s' "$MANAGER_XML" ;;
+  /org/bluez/hci3) printf '%s' "$ADAPTER_XML" ;;
   *) exit 43 ;;
 esac
 "#);
@@ -38,8 +51,42 @@ esac
         .env("PATH", &project.0)
         .env("ROOT_XML", root)
         .env("MANAGER_XML", manager)
+        .env("ADAPTER_XML", adapter)
         .output()
         .unwrap()
+}
+
+#[test]
+fn check_bluez_needs_a_readable_radio_and_discovery_methods() {
+    let out = check(ROOT, MANAGER);
+    assert!(out.status.success(), "{out:?}");
+    assert!(
+        String::from_utf8(out.stdout).unwrap().contains("Adapter1"),
+        "no adapter check"
+    );
+    for adapter in [
+        ADAPTER.replace("StartDiscovery", "Start"),
+        ADAPTER.replace("StopDiscovery", "Stop"),
+        ADAPTER.replace("Powered", "Power"),
+        ADAPTER.replace("type=\"b\"", "type=\"y\""),
+        ADAPTER.replace("readwrite", "write"),
+        ADAPTER.replace(
+            "name=\"StartDiscovery\"/>",
+            "name=\"StartDiscovery\"><arg type=\"s\"/></method>",
+        ),
+    ] {
+        assert!(
+            !radio(ROOT, MANAGER, &adapter).status.success(),
+            "{adapter}"
+        );
+    }
+    let missing = check(ROOT, &MANAGER.replace("hci3", "profiles"));
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8(missing.stderr)
+            .unwrap()
+            .contains("No Bluetooth adapter")
+    );
 }
 
 #[test]
