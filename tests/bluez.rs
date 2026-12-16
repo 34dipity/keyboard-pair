@@ -6,6 +6,53 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn interrupt_stops_only_the_active_scan() {
+    use std::cell::RefCell;
+    use std::process::{Command, Stdio};
+    use std::rc::Rc;
+    run(async |bus| {
+        let service = bus.bluez();
+        let history = Rc::new(RefCell::new(Vec::new()));
+        let calls = history.clone();
+        let (start, started) = futures::channel::oneshot::channel();
+        let start = RefCell::new(Some(start));
+        support::serve(
+            &service,
+            support::ADAPTER,
+            "org.bluez.Adapter1",
+            "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+            move |method, _, reply| {
+                calls.borrow_mut().push(method.to_owned());
+                reply.return_value(None);
+                if let Some(sender) = start.borrow_mut().take() {
+                    sender.send(()).unwrap();
+                }
+            },
+        );
+        inventory(&service, || devices(false, false));
+        let child = bus
+            .command()
+            .args(["scan", "3"])
+            .stderr(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        started.await.unwrap();
+        let signal = Command::new("kill")
+            .args(["-INT", &child.id().to_string()])
+            .status()
+            .unwrap();
+        assert!(signal.success());
+        let output = gio::spawn_blocking(move || child.wait_with_output().unwrap())
+            .await
+            .unwrap();
+        assert_eq!(&history.borrow()[1..], ["StopDiscovery"]);
+        assert_eq!(output.status.code(), Some(130));
+        assert!(output.stdout.is_empty());
+    });
+}
+
+#[test]
 fn terminal_scan_lists_each_keyboard_once_and_stops_discovery() {
     run(async |bus| {
         let service = bus.bluez();
