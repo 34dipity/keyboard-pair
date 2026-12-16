@@ -4,6 +4,7 @@ use gtk::prelude::*;
 #[gtk::test]
 fn empty_list_offers_a_way_to_find_keyboards() {
     let view = View::new();
+    view.window.present();
     assert!(!view.list.is_visible());
     assert!(view.status.text().contains("Scan"));
     assert!(view.status.is_visible());
