@@ -21,6 +21,17 @@ audit:
     gitleaks git --redact --no-banner
     cargo audit --db target/advisory-db
 
+_mutation-image:
+    mkdir -p target/tool-downloads
+    gh release download v27.1.0 --repo sourcefrog/cargo-mutants --pattern cargo-mutants-x86_64-unknown-linux-gnu.tar.gz --dir target/tool-downloads --skip-existing
+    gh release download 1.59.0 --repo casey/just --pattern just-1.59.0-x86_64-unknown-linux-musl.tar.gz --dir target/tool-downloads --skip-existing
+    docker build --build-arg "uid=$(id -u)" --iidfile target/mutation-image --file checks/mutation.Dockerfile .
+
+bounded := "docker run --rm --init --pull=never --network none --cap-drop=ALL --security-opt=no-new-privileges --cpus 2 --memory 2048m --memory-swap 2048m --pids-limit 256 --entrypoint /usr/bin/timeout"
+
+mutation-list: _mutation-image
+    {{ bounded }} "$(head -1 target/mutation-image)" --kill-after=1s 900s cargo mutants --list --no-shuffle
+
 install: _build (_install "target/release/keyboard-pair" bin data)
 
 _build:
