@@ -94,6 +94,15 @@ pub struct Bluez {
     service: String,
     lost: gio::Cancellable,
     _watch: gio::SignalSubscription,
+    closed: Option<glib::SignalHandlerId>,
+}
+
+impl Drop for Bluez {
+    fn drop(&mut self) {
+        if let Some(handler) = self.closed.take() {
+            self.connection.disconnect(handler);
+        }
+    }
 }
 
 fn finish<T>(result: Result<T, Error>, cleanup: Result<(), Error>) -> Result<T, Error> {
@@ -177,11 +186,14 @@ impl Bluez {
             .await
             .map_err(Error::Unavailable)?;
         let (service,) = reply.get::<(String,)>().ok_or(InvalidSnapshot)?;
+        let gone = lost.clone();
+        let closed = connection.connect_closed(move |_, _, _| gone.cancel());
         Ok(Self {
             connection,
             service,
             lost,
             _watch: watch,
+            closed: Some(closed),
         })
     }
 
