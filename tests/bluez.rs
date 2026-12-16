@@ -5,7 +5,7 @@ use support::{devices, inventory, run};
 
 #[test]
 fn reports_disabled_and_missing_adapters_before_waiting() {
-    use gio::glib::{Variant, prelude::*, variant::ObjectPath};
+    use gio::glib::{prelude::*, variant::ObjectPath};
     use std::collections::BTreeMap;
     run(async |bus| {
         let service = bus.bluez();
@@ -20,7 +20,7 @@ fn reports_disabled_and_missing_adapters_before_waiting() {
                     BTreeMap::from([("org.bluez.Adapter1", off)]),
                 );
             }
-            Variant::from((radios,))
+            (radios,).to_variant()
         });
         let client = Bluez::on(bus.connection()).await.unwrap();
         for (exists, text) in [(false, "No Bluetooth adapter"), (true, "Turn on Bluetooth")] {
