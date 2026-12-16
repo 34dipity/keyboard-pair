@@ -19,6 +19,18 @@ pub struct Keyboard {
     pub link: Link,
 }
 
+impl Keyboard {
+    pub fn realforce_slot(&self) -> Option<u8> {
+        match self.name.to_ascii_uppercase().strip_prefix("REALFORCE_")? {
+            "1" => Some(1),
+            "2" => Some(2),
+            "3" => Some(3),
+            "4" => Some(4),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("Bluetooth returned incomplete device information.")]
 pub struct InvalidSnapshot;
@@ -68,6 +80,7 @@ impl Inventory {
                 link,
             });
         }
+        keyboards.sort_by_cached_key(|k| (k.realforce_slot().is_none(), k.name.to_lowercase()));
         Ok(Self { keyboards })
     }
 }
