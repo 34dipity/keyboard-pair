@@ -1,9 +1,78 @@
-use gio::glib::Variant;
+use gio::glib::{Variant, variant::ObjectPath};
 use std::collections::BTreeMap;
 
 type Properties = BTreeMap<String, Variant>;
+type Objects = BTreeMap<ObjectPath, BTreeMap<String, Properties>>;
 
-pub fn is_keyboard(properties: &Properties) -> bool {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Link {
+    Available,
+    Saved,
+    Connected,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Keyboard {
+    pub(crate) path: ObjectPath,
+    pub id: String,
+    pub name: String,
+    pub link: Link,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("Bluetooth returned incomplete device information.")]
+pub struct InvalidSnapshot;
+
+#[derive(Debug, Eq, PartialEq)]
+pub struct Inventory {
+    pub keyboards: Vec<Keyboard>,
+}
+
+impl Inventory {
+    pub fn decode(reply: &Variant) -> Result<Self, InvalidSnapshot> {
+        let (objects,) = reply.get::<(Objects,)>().ok_or(InvalidSnapshot)?;
+        let mut keyboards = Vec::new();
+        for (path, interfaces) in objects {
+            let Some(props) = interfaces
+                .get("org.bluez.Device1")
+                .filter(|p| is_keyboard(p))
+            else {
+                continue;
+            };
+            let (parent, device) = path.rsplit_once('/').ok_or(InvalidSnapshot)?;
+            let adapter = parent.rsplit('/').next().ok_or(InvalidSnapshot)?;
+            let mut parts = device.rsplit('_');
+            let low = parts.next().ok_or(InvalidSnapshot)?;
+            let high = parts.next().ok_or(InvalidSnapshot)?;
+            let id = format!("{adapter}/{high}{low}");
+            let name = props
+                .get("Name")
+                .and_then(Variant::str)
+                .unwrap_or("Keyboard")
+                .to_owned();
+            let flag = |key: &str| {
+                props
+                    .get(key)
+                    .and_then(Variant::get::<bool>)
+                    .ok_or(InvalidSnapshot)
+            };
+            let link = match (flag("Paired")?, flag("Connected")?) {
+                (false, _) => Link::Available,
+                (true, false) => Link::Saved,
+                (true, true) => Link::Connected,
+            };
+            keyboards.push(Keyboard {
+                path,
+                id,
+                name,
+                link,
+            });
+        }
+        Ok(Self { keyboards })
+    }
+}
+
+fn is_keyboard(properties: &Properties) -> bool {
     properties.get("Icon").and_then(Variant::str) == Some("input-keyboard")
         || properties.get("Appearance").and_then(Variant::get::<u16>) == Some(0x03c1)
         || properties
