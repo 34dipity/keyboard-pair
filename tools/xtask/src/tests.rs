@@ -35,6 +35,44 @@ fn report(entries: &[Value]) -> String {
 }
 
 #[test]
+fn keep_misses_and_timeouts_distinct_even_without_any_detections() {
+    let mut missed = caught("a");
+    missed["summary"] = json!("MissedMutant");
+    missed["phase_results"][1]["process_status"] = json!("Success");
+    let mut timeout = caught("b");
+    timeout["summary"] = json!("Timeout");
+    timeout["phase_results"][1]["process_status"] = json!("Timeout");
+    let mut build_timeout = unviable("c");
+    build_timeout["summary"] = json!("Timeout");
+    build_timeout["phase_results"][0]["process_status"] = json!("Timeout");
+    for (name, entry, code) in [
+        ("a", &missed, 2),
+        ("b", &timeout, 3),
+        ("c", &build_timeout, 3),
+    ] {
+        let mut run = Campaign::from_list(&inventory(&[name])).unwrap();
+        let batch = report(&[baseline(), entry.clone()]);
+        for bad in [0, 1, 4, 124, 137] {
+            assert!(run.record(&batch, bad).is_err());
+        }
+        run.record(&batch, code)
+            .expect("record a complete failed shard");
+        let counts = run.finish().unwrap();
+        assert_eq!(counts.exit_code(), code);
+        assert_eq!(counts.caught, 0);
+        assert_eq!(counts.unviable, 0);
+    }
+    let mut run = Campaign::from_list(&inventory(&["a", "b", "d"])).unwrap();
+    run.record(&report(&[baseline(), timeout]), 3).unwrap();
+    run.record(&report(&[baseline(), missed, caught("d")]), 2)
+        .unwrap();
+    assert_eq!(run.total(), 3);
+    let counts = run.finish().unwrap();
+    assert_eq!(counts.exit_code(), 3);
+    assert_eq!(counts.caught, 1);
+}
+
+#[test]
 fn every_candidate_has_one_result_after_a_passing_baseline() {
     let mut run = Campaign::from_list(&inventory(&["a", "b", "c"])).unwrap();
     assert_eq!(run.total(), 3);
