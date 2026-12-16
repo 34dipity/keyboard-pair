@@ -8,6 +8,43 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn connection_race_requires_readback_before_success() {
+    use std::{cell::Cell, rc::Rc};
+    for already_connected in [true, false] {
+        run(async |bus| {
+            let service = bus.bluez();
+            let state = Rc::new(Cell::new(false));
+            let live = state.clone();
+            inventory(&service, move || devices(true, live.get()));
+            support::serve(
+                &service,
+                support::DEVICE,
+                "org.bluez.Device1",
+                "<method name='Connect'/>",
+                move |_, _, request| {
+                    state.set(already_connected);
+                    request.return_dbus_error(
+                        "org.bluez.Error.AlreadyConnected",
+                        "Check the actual link",
+                    );
+                },
+            );
+            let client = Bluez::on(bus.connection()).await.unwrap();
+            let saved = client.inventory().await.unwrap().keyboards.remove(0);
+            let result = client.connect(&saved).await;
+            if already_connected {
+                assert_eq!(result.unwrap().link, Link::Connected);
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(keyboard_pair::bluez::Error::Disconnected)
+                ));
+            }
+        });
+    }
+}
+
+#[test]
 fn stop_waiting_for_connect_without_disconnect_or_new_pairing() {
     use futures::{channel::oneshot, join};
     use std::{cell::RefCell, time::Duration};
