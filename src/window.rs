@@ -1,3 +1,6 @@
+mod session;
+pub use session::open;
+
 use crate::devices::{Keyboard, Link};
 use gtk::{Orientation, prelude::*};
 
@@ -11,9 +14,7 @@ pub fn launch() -> Result<(), gio::glib::BoolError> {
             existing.present();
             return;
         }
-        let view = View::new();
-        view.window.set_application(Some(app));
-        view.window.present();
+        open(Some(app), crate::bluez::Bluez::system);
     });
     app.run_with_args(&["keyboard-pair"]);
     Ok(())
