@@ -182,13 +182,20 @@ fn label(name: &str) -> String {
     }
 }
 
+fn keyboard_class(class: u32) -> bool {
+    const OUTSIDE_FORMAT: u32 = 0xff00_0003;
+    const MAJOR_AND_KEYBOARD: u32 = 0x1f40;
+    const PERIPHERAL_KEYBOARD: u32 = 0x0540;
+    class & OUTSIDE_FORMAT == 0 && class & MAJOR_AND_KEYBOARD == PERIPHERAL_KEYBOARD
+}
+
 fn is_keyboard(properties: &Properties) -> bool {
     properties.get("Icon").and_then(Variant::str) == Some("input-keyboard")
         || properties.get("Appearance").and_then(Variant::get::<u16>) == Some(0x03c1)
         || properties
             .get("Class")
             .and_then(Variant::get::<u32>)
-            .is_some_and(|class| class & 0x1f40 == 0x0540)
+            .is_some_and(keyboard_class)
         || (["Class", "Appearance", "Icon"]
             .iter()
             .all(|key| !properties.contains_key(*key))
