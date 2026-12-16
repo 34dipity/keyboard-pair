@@ -7,9 +7,13 @@ use gtk::prelude::*;
 use std::rc::Rc;
 use std::time::Duration;
 
-enum Action {
+enum Task {
     Scan,
     Select(Keyboard),
+}
+
+enum Action {
+    Start(Task),
     Cancel,
     Close,
 }
@@ -26,16 +30,13 @@ pub fn open(
     window.set_application(app);
     let (send, mut actions) = mpsc::unbounded();
     let closing = gio::Cancellable::new();
-    let close = {
-        let closed = closing.clone();
-        let send = send.clone();
-        move || {
-            closed.cancel();
-            let _ = send.unbounded_send(Action::Close);
-            glib::Propagation::Stop
-        }
-    };
-    window.connect_close_request(move |_| close());
+    let closed = closing.clone();
+    let close = send.clone();
+    window.connect_close_request(move |_| {
+        closed.cancel();
+        let _ = close.unbounded_send(Action::Close);
+        glib::Propagation::Stop
+    });
     let keys = gtk::EventControllerKey::new();
     keys.set_name(Some("Keyboard Pairing"));
     let shortcuts = send.clone();
@@ -48,7 +49,7 @@ pub fn open(
                 }
                 return glib::Propagation::Stop;
             }
-            (Key::r, ModifierType::CONTROL_MASK) => Action::Scan,
+            (Key::r, ModifierType::CONTROL_MASK) => Action::Start(Task::Scan),
             (Key::Escape, m) if m.is_empty() => Action::Cancel,
             _ => return glib::Propagation::Proceed,
         };
@@ -58,7 +59,7 @@ pub fn open(
     window.add_controller(keys);
     let scan = send.clone();
     view.scan.connect_clicked(move |_| {
-        let _ = scan.unbounded_send(Action::Scan);
+        let _ = scan.unbounded_send(Action::Start(Task::Scan));
     });
     view.message("Looking for saved keyboards…");
     window.present();
@@ -78,11 +79,11 @@ pub fn open(
                 Some(action) => action,
                 None => actions.next().await.unwrap_or(Action::Close),
             };
-            match action {
+            let task = match action {
                 Action::Close => break,
                 Action::Cancel => continue,
-                _ => {}
-            }
+                Action::Start(task) => task,
+            };
             let client = match gio::CancellableFuture::new(connect(), closing.clone()).await {
                 Err(_) => break,
                 Ok(Ok(client)) => client,
@@ -91,10 +92,9 @@ pub fn open(
                     continue;
                 }
             };
-            match action {
-                Action::Close | Action::Cancel => continue,
-                Action::Scan => pending = view.discover(&client, &send, &mut actions).await,
-                Action::Select(keyboard) => {
+            match task {
+                Task::Scan => pending = view.discover(&client, &send, &mut actions).await,
+                Task::Select(keyboard) => {
                     if !view.select(&client, &keyboard, &send, &mut actions).await {
                         break;
                     }
@@ -162,7 +162,7 @@ impl View {
     fn populate(&self, inventory: Inventory, send: &Sender) {
         let send = send.clone();
         self.render(&inventory.keyboards, move |keyboard| {
-            let _ = send.unbounded_send(Action::Select(keyboard));
+            let _ = send.unbounded_send(Action::Start(Task::Select(keyboard)));
         });
     }
 
@@ -203,6 +203,6 @@ impl View {
             }
             Ok(()) => self.message(""),
         }
-        pending.filter(|action| !matches!(action, Action::Scan | Action::Cancel))
+        pending.filter(|action| !matches!(action, Action::Start(Task::Scan) | Action::Cancel))
     }
 }
