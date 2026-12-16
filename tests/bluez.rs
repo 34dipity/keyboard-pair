@@ -4,6 +4,46 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn updates_from_signals_without_reprinting_unchanged_rows() {
+    use gio::glib::prelude::*;
+    use std::collections::BTreeMap;
+    run(async |bus| {
+        let service = bus.bluez();
+        support::adapter(&service);
+        let connected = std::rc::Rc::new(std::cell::Cell::new(false));
+        let state = connected.clone();
+        inventory(&service, move || devices(true, state.get()));
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let mut links = Vec::new();
+        let deadline = gio::glib::timeout_future(std::time::Duration::from_secs(2));
+        client
+            .scan(deadline, |view| {
+                links.push(view.keyboards[0].link);
+                if links.len() == 1 {
+                    connected.set(true);
+                    let changed = BTreeMap::from([("Connected", true.to_variant())]);
+                    let args = ("org.bluez.Device1", changed, Vec::<String>::new()).to_variant();
+                    for _ in 0..3 {
+                        service
+                            .emit_signal(
+                                None,
+                                support::DEVICE,
+                                "org.freedesktop.DBus.Properties",
+                                "PropertiesChanged",
+                                Some(&args),
+                            )
+                            .unwrap();
+                    }
+                }
+                Ok(false)
+            })
+            .await
+            .unwrap();
+        assert_eq!(links, [Link::Saved, Link::Connected]);
+    });
+}
+
+#[test]
 fn scans_until_selection_and_stops_only_its_session() {
     run(async |bus| {
         let service = bus.bluez();

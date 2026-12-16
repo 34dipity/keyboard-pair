@@ -97,6 +97,16 @@ pub fn serve(
         .unwrap();
 }
 
+pub fn adapter(conn: &DBusConnection) {
+    serve(
+        conn,
+        ADAPTER,
+        "org.bluez.Adapter1",
+        "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+        |_, _, request| request.return_value(None),
+    );
+}
+
 pub fn inventory(conn: &DBusConnection, snapshot: impl Fn() -> Variant + 'static) {
     serve(
         conn,
