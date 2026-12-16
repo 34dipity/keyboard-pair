@@ -121,6 +121,29 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn battery_percentage_can_be_absent_or_out_of_range() {
+        let reply = snapshot(&[
+            ("00_01", "Desk", true, true),
+            ("00_02", "Travel", true, false),
+        ]);
+        let (mut objects,) = reply.get::<(super::Objects,)>().unwrap();
+        for (value, expected) in [
+            (0u8, Some(0)),
+            (58, Some(58)),
+            (100, Some(100)),
+            (101, None),
+        ] {
+            objects.values_mut().next().unwrap().insert(
+                "org.bluez.Battery1".into(),
+                BTreeMap::from([("Percentage".into(), value.to_variant())]),
+            );
+            let inventory = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
+            assert_eq!(inventory.keyboards[0].battery, expected);
+            assert_eq!(inventory.keyboards[1].battery, None);
+        }
+    }
+
+    #[test]
     fn preserves_bonds_and_respects_blocked_devices() {
         let reply = snapshot(&[("00_01", "Desk", false, false)]);
         let (mut objects,) = reply.get::<(super::Objects,)>().unwrap();
