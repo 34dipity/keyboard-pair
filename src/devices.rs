@@ -147,6 +147,28 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn disambiguates_by_id_and_never_picks_the_first_duplicate() {
+        let reply = snapshot(&[
+            ("00_01", "Desk", true, true),
+            ("00_02", "Desk", false, false),
+        ]);
+        let list = Inventory::decode(&reply).unwrap();
+        assert!(list.find("desk").is_err());
+        assert!(list.find("Des").unwrap().is_none());
+        assert_eq!(
+            list.find("hci0/0002").unwrap().unwrap().link,
+            Link::Available
+        );
+        let collision = snapshot(&[
+            ("00_01", "hci0/0002", false, false),
+            ("00_02", "Travel", false, false),
+        ]);
+        let list = Inventory::decode(&collision).unwrap();
+        assert!(list.find("hci0/0002").is_err());
+        assert_eq!(list.find("TRAVEL").unwrap().unwrap().id, "hci0/0002");
+    }
+
+    #[test]
     fn selects_powered_adapters_and_distinguishes_absent_radios() {
         let mut objects = super::Objects::new();
         let empty = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
