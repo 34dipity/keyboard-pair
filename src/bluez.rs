@@ -3,6 +3,7 @@ mod pairing;
 
 use crate::devices::{InvalidSnapshot, Inventory, Keyboard, Link};
 use gio::glib::{self, Variant, prelude::*};
+use gio::prelude::CancellableExt;
 use gio::{DBusCallFlags, DBusConnection};
 
 const CONTROL_MS: i32 = 5_000;
@@ -35,6 +36,8 @@ pub enum Error {
     Disconnected,
     #[error("Bluetooth is unavailable. Start the Bluetooth service and try again.")]
     Unavailable(#[source] glib::Error),
+    #[error("The Bluetooth service changed or stopped. Scan again to select the keyboard.")]
+    ServiceLost,
     #[error("Bluetooth could not complete {0}. Try again.")]
     Call(&'static str, #[source] glib::Error),
     #[error("{0}")]
@@ -89,6 +92,8 @@ impl Error {
 pub struct Bluez {
     connection: DBusConnection,
     service: String,
+    lost: gio::Cancellable,
+    _watch: gio::SignalSubscription,
 }
 
 fn finish<T>(result: Result<T, Error>, cleanup: Result<(), Error>) -> Result<T, Error> {
@@ -146,6 +151,17 @@ impl Bluez {
     }
 
     pub async fn on(connection: DBusConnection) -> Result<Self, Error> {
+        let lost = gio::Cancellable::new();
+        let changed = lost.clone();
+        let watch = connection.subscribe_to_signal(
+            Some("org.freedesktop.DBus"),
+            Some("org.freedesktop.DBus"),
+            Some("NameOwnerChanged"),
+            Some("/org/freedesktop/DBus"),
+            Some("org.bluez"),
+            gio::DBusSignalFlags::NONE,
+            move |_| changed.cancel(),
+        );
         let reply = connection
             .call_future(
                 Some("org.freedesktop.DBus"),
@@ -163,6 +179,8 @@ impl Bluez {
         Ok(Self {
             connection,
             service,
+            lost,
+            _watch: watch,
         })
     }
 
@@ -174,6 +192,9 @@ impl Bluez {
         parameters: Option<&Variant>,
         timeout: i32,
     ) -> Result<Variant, Error> {
+        if self.lost.is_cancelled() {
+            return Err(Error::ServiceLost);
+        }
         self.connection
             .call_future(
                 Some(&self.service),

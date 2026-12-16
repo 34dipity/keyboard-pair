@@ -1,5 +1,6 @@
 use super::{Bluez, CONTROL_MS, Error, Inventory, finish};
 use futures::{FutureExt, StreamExt, channel::mpsc, pin_mut, select_biased};
+use gio::prelude::CancellableExtManual;
 use std::cell::RefCell;
 
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -51,6 +52,7 @@ impl Bluez {
                     previous = Some(view);
                 }
                 select_biased! {
+                    () = self.lost.future().fuse() => return Err(Error::ServiceLost),
                     () = until => break,
                     _ = changes.next() => {}
                 }
@@ -58,6 +60,9 @@ impl Bluez {
             Ok(())
         }
         .await;
+        if matches!(result, Err(Error::ServiceLost)) {
+            return result;
+        }
         for adapter in active {
             let stopped = self
                 .call(&adapter, ADAPTER, "StopDiscovery", None, CONTROL_MS)
