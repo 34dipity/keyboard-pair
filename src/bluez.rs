@@ -71,7 +71,7 @@ impl Error {
                 "Could not connect. Wake the keyboard and try again."
             }
             ("Pair", Some("org.bluez.Error.AlreadyExists")) => {
-                "The keyboard may be already paired. Scan again and check its status."
+                "Scan again to check whether the keyboard is already paired."
             }
             ("Pair", Some("org.bluez.Error.InvalidArguments")) => {
                 "Bluetooth rejected the pairing request. Check the keyboard in Bluetooth settings."
