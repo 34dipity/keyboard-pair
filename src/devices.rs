@@ -111,6 +111,30 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn preserves_bonds_and_respects_blocked_devices() {
+        let reply = snapshot(&[("00_01", "Desk", false, false)]);
+        let (mut objects,) = reply.get::<(super::Objects,)>().unwrap();
+        let entry = objects
+            .values_mut()
+            .next()
+            .unwrap()
+            .get_mut("org.bluez.Device1")
+            .unwrap();
+        entry.insert("Bonded".into(), true.to_variant());
+        let bonded = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
+        assert_eq!(bonded.keyboards[0].link, Link::Saved);
+        let entry = objects
+            .values_mut()
+            .next()
+            .unwrap()
+            .get_mut("org.bluez.Device1")
+            .unwrap();
+        entry.insert("Blocked".into(), true.to_variant());
+        let blocked = Inventory::decode(&(objects,).to_variant()).unwrap();
+        assert_eq!(blocked.keyboards[0].link, Link::Blocked);
+    }
+
+    #[test]
     fn neutralizes_control_sequences_and_preserves_readable_names() {
         let input = snapshot(&[
             (
