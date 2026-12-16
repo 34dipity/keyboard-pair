@@ -4,6 +4,13 @@ pub struct Passkey {
 }
 
 impl Passkey {
+    pub fn pin(text: &str) -> Option<Self> {
+        (text.len() == 6 && text.bytes().all(|digit| digit.is_ascii_digit())).then(|| Self {
+            digits: text.to_owned(),
+            entered: 0,
+        })
+    }
+
     pub fn number(number: u32, entered: u16) -> Option<Self> {
         (number < 1_000_000 && entered <= 6).then(|| Self {
             digits: format!("{number:06}"),
