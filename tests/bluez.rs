@@ -26,14 +26,19 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
             )]),)
                 .to_variant()
         });
-        let discovered = visible.clone();
+        let stopped = Rc::new(Cell::new(false));
+        let stopped_on_bus = stopped.clone();
         support::serve(
             &service,
             support::ADAPTER,
             "org.bluez.Adapter1",
             "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
             move |method, _, reply| {
-                discovered.set(method == "StartDiscovery");
+                if method == "StartDiscovery" {
+                    visible.set(true);
+                } else {
+                    stopped_on_bus.set(true);
+                }
                 reply.return_value(None);
             },
         );
@@ -45,7 +50,7 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
         assert!(output.status.success(), "{text}");
         assert!(text.contains("Fn+P") && text.contains("Fn+1"), "{text}");
         assert!(text.contains("REALFORCE_1    hci0/4455    Connected"));
-        assert!(!visible.get());
+        assert!(stopped.get());
     });
 }
 
