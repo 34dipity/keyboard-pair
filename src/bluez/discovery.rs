@@ -10,7 +10,14 @@ impl Bluez {
         until: impl Future<Output = ()>,
         mut report: impl FnMut(Inventory) -> Result<bool, Error>,
     ) -> Result<(), Error> {
-        let adapters = self.inventory().await?.powered;
+        let state = self.inventory().await?;
+        if !state.has_adapter {
+            return Err(Error::NoRadio);
+        }
+        let adapters = state.powered;
+        if adapters.is_empty() {
+            return Err(Error::PoweredOff);
+        }
         let mut active = Vec::new();
         let mut result = async {
             for adapter in adapters {

@@ -8,6 +8,10 @@ const CONTROL_MS: i32 = 5_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("No Bluetooth adapter found. Check the adapter and try again.")]
+    NoRadio,
+    #[error("Turn on Bluetooth in system settings and try again.")]
+    PoweredOff,
     #[error("{0} Cleanup failed. {1}")]
     Cleanup(Box<Error>, Box<Error>),
     #[error("Keyboard unavailable. Wake it up and scan again.")]
