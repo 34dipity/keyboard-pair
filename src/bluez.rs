@@ -6,6 +6,8 @@ use gio::glib::{self, Variant, prelude::*};
 use gio::{DBusCallFlags, DBusConnection};
 
 const CONTROL_MS: i32 = 5_000;
+const BUS_CLIENT: gio::DBusConnectionFlags = gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
+    .union(gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -136,14 +138,9 @@ impl Bluez {
         let address =
             gio::dbus_address_get_for_bus_sync(gio::BusType::System, None::<&gio::Cancellable>)
                 .map_err(Error::Unavailable)?;
-        let connection = DBusConnection::for_address_future(
-            &address,
-            gio::DBusConnectionFlags::AUTHENTICATION_CLIENT
-                | gio::DBusConnectionFlags::MESSAGE_BUS_CONNECTION,
-            None,
-        )
-        .await
-        .map_err(Error::Unavailable)?;
+        let connection = DBusConnection::for_address_future(&address, BUS_CLIENT, None)
+            .await
+            .map_err(Error::Unavailable)?;
         Self::on(connection).await
     }
 
