@@ -23,6 +23,19 @@ const ADAPTER: &str = r#"<node>
   <method name="StartDiscovery"/><method name="StopDiscovery"/>
   <property name="Powered" type="b" access="readwrite"/>
 </interface>
+<node name="dev_00_11_22_33_44_55"/>
+</node>"#;
+
+const DEVICE: &str = r#"<node>
+<interface name="org.bluez.Device1">
+  <method name="Pair"/><method name="CancelPairing"/><method name="Connect"/>
+  <property name="Paired" type="b" access="read"/>
+  <property name="Bonded" type="b" access="read"/>
+  <property name="Connected" type="b" access="read"/>
+  <property name="Blocked" type="b" access="readwrite"/>
+  <property name="Alias" type="s" access="readwrite"/>
+  <property name="Adapter" type="o" access="read"/>
+</interface>
 </node>"#;
 
 fn check(root: &str, manager: &str) -> Output {
@@ -30,6 +43,10 @@ fn check(root: &str, manager: &str) -> Output {
 }
 
 fn radio(root: &str, manager: &str, adapter: &str) -> Output {
+    inspect(root, manager, adapter, DEVICE)
+}
+
+fn inspect(root: &str, manager: &str, adapter: &str, device: &str) -> Output {
     let project = Project::new();
     project.write("busctl",r#"#!/bin/sh
 test "$#" = 7 || exit 41
@@ -38,6 +55,7 @@ case "$7" in
   /) printf '%s' "$ROOT_XML" ;;
   /org/bluez) printf '%s' "$MANAGER_XML" ;;
   /org/bluez/hci3) printf '%s' "$ADAPTER_XML" ;;
+  /org/bluez/hci3/dev_00_11_22_33_44_55) printf '%s' "$DEVICE_XML" ;;
   *) exit 43 ;;
 esac
 "#);
@@ -52,8 +70,48 @@ esac
         .env("ROOT_XML", root)
         .env("MANAGER_XML", manager)
         .env("ADAPTER_XML", adapter)
+        .env("DEVICE_XML", device)
         .output()
         .unwrap()
+}
+
+#[test]
+fn check_bluez_requires_the_device_methods_and_link_properties() {
+    let device = |xml: &str| inspect(ROOT, MANAGER, ADAPTER, xml);
+    let out = device(DEVICE);
+    assert!(out.status.success(), "{out:?}");
+    let result = String::from_utf8(out.stdout).unwrap();
+    assert!(result.contains("Device1"), "no device check");
+    assert!(!result.contains("dev_"));
+    for name in [
+        "Pair",
+        "Connect",
+        "CancelPairing",
+        "Paired",
+        "Bonded",
+        "Blocked",
+        "Connected",
+        "Alias",
+        "Adapter",
+    ] {
+        let broken = DEVICE.replace(&format!("name=\"{name}\""), "name=\"Missing\"");
+        let out = device(&broken);
+        assert!(!out.status.success(), "{name}");
+        let reason = String::from_utf8(out.stderr).unwrap();
+        assert!(reason.contains(name), "{reason}");
+        assert!(!reason.contains("dev_"));
+    }
+    for ty in ["b", "s", "o"] {
+        let broken = DEVICE.replace(&format!("type=\"{ty}\""), "type=\"u\"");
+        assert!(!device(&broken).status.success(), "{ty}");
+    }
+    let no_device = radio(ROOT, MANAGER, &ADAPTER.replace("dev_", "other_"));
+    assert!(!no_device.status.success());
+    assert!(
+        String::from_utf8(no_device.stderr)
+            .unwrap()
+            .contains("No Bluetooth device")
+    );
 }
 
 #[test]
