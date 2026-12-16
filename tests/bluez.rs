@@ -8,6 +8,53 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn stop_waiting_for_connect_without_disconnect_or_new_pairing() {
+    use futures::{channel::oneshot, join};
+    use std::{cell::RefCell, time::Duration};
+    run(async |bus| {
+        let service = bus.bluez();
+        inventory(&service, || devices(true, false));
+        let (start, started) = oneshot::channel();
+        let start = RefCell::new(Some(start));
+        support::serve(
+            &service,
+            support::DEVICE,
+            "org.bluez.Device1",
+            "<method name='Connect'/>",
+            move |_, _, request| {
+                start.borrow_mut().take().unwrap().send(request).unwrap();
+            },
+        );
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let (abort, aborted) = oneshot::channel();
+        let (done, stopping) = oneshot::channel();
+        let input = async {
+            let pending = started.await.unwrap();
+            abort.send(()).unwrap();
+            let canceled = gio::glib::future_with_timeout(Duration::from_secs(1), stopping).await;
+            pending.return_value(None);
+            assert!(
+                canceled.is_ok(),
+                "cancellation must finish before Connect replies"
+            );
+        };
+        let attempt = async {
+            let result = client
+                .pair(&keyboard, |_| {}, async { aborted.await.unwrap() })
+                .await;
+            let _ = done.send(());
+            result
+        };
+        let (result, ()) = join!(attempt, input);
+        assert!(matches!(
+            result,
+            Err(keyboard_pair::bluez::Error::Cancelled)
+        ));
+    });
+}
+
+#[test]
 fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
     use gio::glib::{Variant, prelude::*, variant::ObjectPath};
     use std::collections::BTreeMap;
