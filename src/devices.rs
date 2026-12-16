@@ -183,6 +183,26 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn renamed_slot_keeps_its_priority_and_both_search_terms() {
+        let reply = snapshot(&[
+            ("00_01", "REALFORCE_1", true, true),
+            ("00_02", "Aria", false, false),
+        ]);
+        let (mut objects,) = reply.get::<(super::Objects,)>().unwrap();
+        let properties = objects
+            .values_mut()
+            .next()
+            .unwrap()
+            .get_mut("org.bluez.Device1")
+            .unwrap();
+        properties.insert("Alias".into(), "  Work\nDesk  ".to_variant());
+        let list = Inventory::decode(&(objects,).to_variant()).unwrap();
+        assert_eq!(list.keyboards[0].name, "Work Desk");
+        assert_eq!(list.find("work desk").unwrap(), Some(&list.keyboards[0]));
+        assert_eq!(list.find("REALFORCE_1").unwrap(), Some(&list.keyboards[0]));
+    }
+
+    #[test]
     fn shows_charge_without_inventing_an_unknown_level() {
         let mut list = Inventory::decode(&snapshot(&[("00_01", "Desk", true, true)])).unwrap();
         let keyboard = &mut list.keyboards[0];
