@@ -8,6 +8,40 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn a_canceled_scan_never_starts_discovery() {
+    run(async |bus| {
+        let service = bus.bluez();
+        inventory(&service, || devices(false, false));
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let log = calls.clone();
+        support::serve(
+            &service,
+            support::ADAPTER,
+            "org.bluez.Adapter1",
+            "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+            move |method, _, reply| {
+                log.borrow_mut().push(method.to_string());
+                reply.return_value(None);
+            },
+        );
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let mut shown = false;
+        client
+            .scan(std::future::ready(()), |_| {
+                shown = true;
+                Ok(false)
+            })
+            .await
+            .unwrap();
+        assert!(
+            calls.borrow().is_empty(),
+            "canceled scan touched the adapter"
+        );
+        assert!(!shown);
+    });
+}
+
+#[test]
 fn failed_connections_cannot_become_success_after_an_unrelated_state_change() {
     use std::{cell::Cell, rc::Rc};
     for (kind, hint) in [
