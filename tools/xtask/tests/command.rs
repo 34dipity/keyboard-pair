@@ -87,6 +87,48 @@ _mutation-slice image index count run:
 }
 
 #[test]
+fn an_inventory_failure_stops_before_any_shard_runs() {
+    let project = Project::new();
+    project.fixtures(0);
+    project.write("justfile", "_mutation-inventory image:\n    @exit 27\n");
+    let result = project.run(&["mutations"]);
+    assert_eq!(result.status.code(), Some(27), "{result:?}");
+    assert!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("Mutation inventory failed")
+    );
+    assert!(!project.0.join("target/mutation/results").exists());
+}
+
+#[test]
+fn a_missing_or_invalid_report_identifies_the_failed_shard() {
+    for file_present in [true, false] {
+        let project = Project::new();
+        project.fixtures(0);
+        let expected = if file_present {
+            project.write("shard-1", r#"{"outcomes":[]}"#);
+            "Shard 1/2"
+        } else {
+            let file = fs::read_to_string(project.0.join("justfile")).unwrap();
+            project.write("justfile", &file.replace("outcomes.json", "other-report"));
+            "0-2/mutants.out/outcomes.json"
+        };
+        let output = project.run(&["mutations"]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(
+            String::from_utf8(output.stderr).unwrap().contains(expected),
+            "{expected}"
+        );
+        assert!(
+            !String::from_utf8(output.stdout)
+                .unwrap()
+                .contains("13 caught")
+        );
+    }
+}
+
+#[test]
 fn reject_lists_that_leave_either_package_untested() {
     for (package, missing) in [("keyboard-pair", "xtask"), ("xtask", "keyboard-pair")] {
         let project = Project::new();
