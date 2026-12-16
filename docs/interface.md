@@ -1,0 +1,34 @@
+# Choose a keyboard and enter the code
+
+## Select a keyboard
+
+Open one resizable [window](https://developer.gnome.org/hig/patterns/containers/windows.html) from the [app menu](https://specifications.freedesktop.org/desktop-entry-spec/latest/recognized-keys.html).
+Use a [keyboard icon](https://developer.gnome.org/hig/guidelines/app-icons.html) and the name Keyboard Pairing.
+Keep the device list and controls in one column so that [narrow windows](https://developer.gnome.org/hig/guidelines/adaptive.html) can wrap text and scroll vertically.
+
+Show REALFORCE slots first in the [list](https://developer.gnome.org/hig/patterns/containers/boxed-lists.html).
+Include the device name, a short identifier, connection status, and battery level when available.
+Offer one [action](https://developer.gnome.org/hig/patterns/controls/buttons.html) per eligible keyboard.
+Use Pair for a new keyboard and Connect for a saved keyboard.
+Omit both actions for blocked and connected keyboards.
+
+Use short [labels](https://developer.gnome.org/hig/guidelines/writing-style.html) and give each action a descriptive [name for screen readers](https://developer.gnome.org/hig/guidelines/accessibility.html).
+Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) and a mouse throughout pairing.
+Keep focus visible when the list changes.
+Use black and white with size and weight to distinguish headings, controls, and the code.
+
+## Code entry
+
+Show the [REALFORCE R3 instructions](https://realforce.co.jp/support/manual/data/R3HA11.pdf) before the user switches keyboards.
+Display all six digits from the [BlueZ agent](https://bluez.readthedocs.io/en/latest/agent-api/) in the same window.
+Show the number of digits entered when available.
+The count measures input, so a [time estimate](https://developer.gnome.org/hig/patterns/feedback/progress-bars.html) would mislead users.
+Clear the code when the prompt ends.
+Report the [connection state](https://bluez.readthedocs.io/en/latest/device-api/) and offer a way to retry on failure.
+
+## Use the terminal
+
+Follow the [Command Line Interface Guidelines](https://clig.dev/#the-basics) for help, output, and error messages.
+Send results to standard output and instructions to standard error.
+Require a terminal for code entry to keep codes out of redirected output.
+Update one line during entry and erase the line when the prompt ends.
