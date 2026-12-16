@@ -2,6 +2,7 @@ use gio::glib;
 use keyboard_pair::{bluez::Bluez, devices::Keyboard};
 use std::io::{self, Write};
 use std::process::ExitCode;
+use std::time::Duration;
 
 const HELP: &str = "\
 Pair Bluetooth keyboards and display the six-digit code.
@@ -53,8 +54,31 @@ fn dispatch(args: &[&str]) -> Result<(), Error> {
             let rows = Bluez::system().await?.inventory().await?.keyboards;
             print_keyboards(&rows)
         }),
+        ["scan"] => glib::MainContext::default().block_on(scan(15)),
+        ["scan", seconds] => {
+            let seconds = seconds
+                .parse()
+                .ok()
+                .filter(|n| (1..=120).contains(n))
+                .ok_or(Error::Usage)?;
+            glib::MainContext::default().block_on(scan(seconds))
+        }
         _ => Err(Error::Usage),
     }
+}
+
+async fn scan(seconds: u64) -> Result<(), Error> {
+    let client = Bluez::system().await?;
+    let mut rows = Vec::new();
+    writeln!(io::stderr(), "Scanning for keyboards…")?;
+    let deadline = glib::timeout_future(Duration::from_secs(seconds));
+    client
+        .scan(deadline, |view| {
+            rows = view.keyboards;
+            Ok(false)
+        })
+        .await?;
+    print_keyboards(&rows)
 }
 
 fn print_keyboards(rows: &[Keyboard]) -> Result<(), Error> {
