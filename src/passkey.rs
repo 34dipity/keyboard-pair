@@ -25,6 +25,13 @@ mod tests {
     use super::Passkey;
 
     #[test]
+    fn rejects_out_of_range_reports() {
+        assert!(Passkey::number(1_000_000, 0).is_none());
+        assert!(Passkey::number(0, 7).is_none());
+        assert!(Passkey::number(u32::MAX, u16::MAX).is_none());
+    }
+
+    #[test]
     fn keeps_leading_zeros_while_the_user_types() {
         for (number, expected) in [(0, "000000"), (42, "000042"), (999_999, "999999")] {
             for entered in 0..=6 {
