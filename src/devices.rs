@@ -207,6 +207,25 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn class_of_device_requires_a_peripheral_keyboard_in_the_assigned_format() {
+        for service in [0, 0x0020_0000, 0x00ff_e000, 0x0100_0000] {
+            for device in 0..8192_u32 {
+                let value = service + device;
+                let peripheral = device / 256 == 5;
+                let kind = (device / 64) % 4;
+                let keyboard = matches!(kind, 1 | 3);
+                let valid = value < 1 << 24 && device.is_multiple_of(4);
+                let properties = BTreeMap::from([("Class".to_owned(), value.to_variant())]);
+                assert_eq!(
+                    is_keyboard(&properties),
+                    valid && peripheral && keyboard,
+                    "class {value:#010x}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn slot_without_a_class_is_visible_unless_another_device_type_is_known() {
         let mut props = BTreeMap::from([("Name".to_owned(), "REALFORCE_2".to_variant())]);
         assert!(is_keyboard(&props));
