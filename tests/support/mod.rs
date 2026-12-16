@@ -13,6 +13,15 @@ pub struct Bus {
 }
 
 impl Bus {
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_keyboard-pair"));
+        command
+            .env("DBUS_SYSTEM_BUS_ADDRESS", self.address.trim())
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY");
+        command
+    }
+
     fn start() -> Self {
         let mut daemon = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address=1"])
