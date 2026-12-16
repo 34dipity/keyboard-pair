@@ -5,6 +5,40 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn losing_bluez_during_entry_hides_the_keyboard_until_a_fresh_scan() {
+    let bus = Bus::start();
+    let mut radio = Radio::start(&bus);
+    let window = open(&bus);
+    wait_for(|| label(&window, "Available")).await;
+    button(&window, "Pair").emit_clicked();
+    let (agent, pair) = radio.begin().await;
+    agent
+        .call(
+            &radio.service,
+            "DisplayPasskey",
+            report(support::DEVICE, 123, 1),
+        )
+        .await
+        .unwrap();
+    assert!(label(&window, "000123"));
+    let new = bus.replace_bluez(&radio.service);
+    support::adapter(&new);
+    inventory(&new, || support::devices_named("Travel", true, true));
+    wait_for(|| label(&window, "Bluetooth service changed")).await;
+    assert!(!label(&window, "000123"));
+    assert!(
+        !label(&window, "REALFORCE_1"),
+        "stale keyboard after BlueZ restart"
+    );
+    pair.return_value(None);
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Travel")).await;
+    assert!(label(&window, "Connected"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn close_during_scan_setup_cancels_the_pending_connection() {
     use gtk::gdk::{Key, ModifierType};
     let bus = Bus::start();
