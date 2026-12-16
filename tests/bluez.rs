@@ -143,7 +143,7 @@ fn stop_waiting_for_connect_without_disconnect_or_new_pairing() {
 
 #[test]
 fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
-    use gio::glib::{Variant, prelude::*, variant::ObjectPath};
+    use gio::glib::{prelude::*, variant::ObjectPath};
     use std::collections::BTreeMap;
     use std::{cell::Cell, rc::Rc};
     run(async |bus| {
@@ -173,13 +173,7 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
                     .unwrap();
                 announced.set(true);
             }
-            let radio = ObjectPath::try_from(support::ADAPTER).unwrap();
-            let props: BTreeMap<_, Variant> = BTreeMap::from([("Powered", true.to_variant())]);
-            (BTreeMap::from([(
-                radio,
-                BTreeMap::from([("org.bluez.Adapter1", props)]),
-            )]),)
-                .to_variant()
+            support::empty_inventory()
         });
         let stopped = Rc::new(Cell::new(false));
         let stopped_on_bus = stopped.clone();
@@ -339,32 +333,42 @@ fn updates_from_signals_without_reprinting_unchanged_rows() {
     run(async |bus| {
         let service = bus.bluez();
         support::adapter(&service);
-        let connected = std::rc::Rc::new(std::cell::Cell::new(false));
-        let state = connected.clone();
-        inventory(&service, move || devices(true, state.get()));
+        let changed = |bus: &gio::DBusConnection, connected: bool| {
+            let data = BTreeMap::from([("Connected", connected.to_variant())]);
+            let args = ("org.bluez.Device1", data, Vec::<String>::new()).to_variant();
+            bus.emit_signal(
+                None,
+                support::DEVICE,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+                Some(&args),
+            )
+            .unwrap();
+        };
+        let duplicate = std::rc::Rc::new(std::cell::Cell::new(false));
+        let pending = duplicate.clone();
+        let connected = std::cell::Cell::new(false);
+        let sender = service.downgrade();
+        inventory(&service, move || {
+            let snapshot = devices(true, connected.get());
+            if pending.replace(false) {
+                connected.set(true);
+                changed(&sender.upgrade().unwrap(), true);
+            }
+            snapshot
+        });
         let client = Bluez::on(bus.connection()).await.unwrap();
         let mut links = Vec::new();
         let deadline = gio::glib::timeout_future(std::time::Duration::from_secs(2));
         client
             .scan(deadline, |view| {
-                links.push(view.keyboards[0].link);
+                let link = view.keyboards[0].link;
+                links.push(link);
                 if links.len() == 1 {
-                    connected.set(true);
-                    let changed = BTreeMap::from([("Connected", true.to_variant())]);
-                    let args = ("org.bluez.Device1", changed, Vec::<String>::new()).to_variant();
-                    for _ in 0..3 {
-                        service
-                            .emit_signal(
-                                None,
-                                support::DEVICE,
-                                "org.freedesktop.DBus.Properties",
-                                "PropertiesChanged",
-                                Some(&args),
-                            )
-                            .unwrap();
-                    }
+                    duplicate.set(true);
+                    changed(&service, false);
                 }
-                Ok(false)
+                Ok(link == Link::Connected)
             })
             .await
             .unwrap();
@@ -392,10 +396,13 @@ fn scans_until_selection_and_stops_only_its_session() {
         let client = Bluez::on(bus.connection()).await.unwrap();
         let mut names = Vec::new();
         client
-            .scan(std::future::pending(), |state| {
-                names.push(state.keyboards[0].name.clone());
-                Ok(true)
-            })
+            .scan(
+                gio::glib::timeout_future(std::time::Duration::from_secs(2)),
+                |state| {
+                    names.push(state.keyboards[0].name.clone());
+                    Ok(true)
+                },
+            )
             .await
             .unwrap();
         assert_eq!(names, ["REALFORCE_1"]);
