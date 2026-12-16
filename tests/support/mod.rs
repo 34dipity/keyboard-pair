@@ -64,6 +64,24 @@ impl Bus {
         .unwrap()
     }
 
+    pub fn replace_bluez(&self, service: &DBusConnection) -> DBusConnection {
+        let result = service
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "ReleaseName",
+                Some(&("org.bluez",).to_variant()),
+                None,
+                DBusCallFlags::NONE,
+                3000,
+                None::<&gio::Cancellable>,
+            )
+            .unwrap();
+        assert_eq!(result.get::<(u32,)>(), Some((1,)));
+        self.bluez()
+    }
+
     pub fn bluez(&self) -> DBusConnection {
         let conn = self.connection();
         let reply = conn

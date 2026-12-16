@@ -8,6 +8,37 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn service_replacement_ends_discovery_and_requires_a_new_client() {
+    use std::time::Duration;
+    run(async |bus| {
+        let service = bus.bluez();
+        support::adapter(&service);
+        inventory(&service, || devices(false, false));
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let mut replacement = None;
+        let outcome = client
+            .scan(gio::glib::timeout_future(Duration::from_secs(1)), |_| {
+                let new = bus.replace_bluez(&service);
+                inventory(&new, || devices(true, true));
+                replacement = Some(new);
+                Ok(false)
+            })
+            .await;
+        let error = outcome.expect_err("discovery kept waiting for the old service");
+        assert!(
+            error.to_string().contains("Bluetooth service changed"),
+            "{error}"
+        );
+        assert!(client.inventory().await.is_err());
+        let next = Bluez::on(bus.connection()).await.unwrap();
+        assert_eq!(
+            next.inventory().await.unwrap().keyboards[0].link,
+            Link::Connected
+        );
+    });
+}
+
+#[test]
 fn a_canceled_scan_never_starts_discovery() {
     run(async |bus| {
         let service = bus.bluez();
