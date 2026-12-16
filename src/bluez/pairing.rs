@@ -11,6 +11,7 @@ const INTERFACE: &str = r#"
 <node>
   <interface name="org.bluez.Agent1">
     <method name="Cancel"/>
+    <method name="Release"/>
     <method name="DisplayPasskey">
       <arg type="o"/><arg type="u"/><arg type="q"/>
     </method>
@@ -20,9 +21,36 @@ const INTERFACE: &str = r#"
   </interface>
 </node>"#;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Phase {
+    Idle,
+    Pairing,
+    Released,
+}
+
 struct Prompt {
     show: Box<dyn Fn(Option<Passkey>)>,
-    active: Cell<bool>,
+    phase: Cell<Phase>,
+}
+
+impl Prompt {
+    fn receive(&self, target: &ObjectPath, method: &str, args: &Variant) -> bool {
+        match method {
+            "Cancel" => (self.show)(None),
+            "Release" => {
+                self.phase.set(Phase::Released);
+                (self.show)(None);
+            }
+            _ if self.phase.get() == Phase::Pairing => {
+                let Some(code) = code_for(target, method, args) else {
+                    return false;
+                };
+                (self.show)(Some(code));
+            }
+            _ => return false,
+        }
+        true
+    }
 }
 
 fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<Passkey> {
@@ -56,14 +84,7 @@ impl Bluez {
         self.connection
             .register_object(path, &info)
             .method_call(move |_, sender, _, _, method, args, request| {
-                if sender == Some(service.as_str()) && method == "Cancel" {
-                    (prompt.show)(None);
-                    request.return_value(None);
-                } else if sender == Some(service.as_str())
-                    && prompt.active.get()
-                    && let Some(code) = code_for(&target, method, &args)
-                {
-                    (prompt.show)(Some(code));
+                if sender == Some(service.as_str()) && prompt.receive(&target, method, &args) {
                     request.return_value(None);
                 } else {
                     request.return_dbus_error(
@@ -89,7 +110,7 @@ impl Bluez {
         let path = ObjectPath::try_from("/app/keyboard_pair/agent").map_err(|_| Error::Agent)?;
         let prompt = Rc::new(Prompt {
             show: Box::new(display),
-            active: Cell::new(false),
+            phase: Cell::new(Phase::Idle),
         });
         let registration = self.export(&path, &current, prompt.clone())?;
         let result = self.request(&current, &path, &prompt, cancel).await;
@@ -117,7 +138,10 @@ impl Bluez {
             CONTROL_MS,
         )
         .await?;
-        prompt.active.set(true);
+        if prompt.phase.get() == Phase::Released {
+            return Err(Error::Agent);
+        }
+        prompt.phase.set(Phase::Pairing);
         let pair = self
             .call(&keyboard.path, DEVICE, "Pair", None, 90_000)
             .fuse();
@@ -127,7 +151,10 @@ impl Bluez {
             reply = pair => reply.map(|_| ()),
             () = cancel => Err(Error::Cancelled),
         };
-        prompt.active.set(false);
+        if prompt.phase.get() == Phase::Released {
+            return result;
+        }
+        prompt.phase.set(Phase::Idle);
         (prompt.show)(None);
         let result = if matches!(result, Err(Error::Cancelled)) {
             let stop = self
@@ -137,6 +164,9 @@ impl Bluez {
         } else {
             result
         };
+        if prompt.phase.get() == Phase::Released {
+            return result;
+        }
         let removal = (agent,).to_variant();
         let cleanup = self
             .call(
