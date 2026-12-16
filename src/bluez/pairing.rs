@@ -13,14 +13,27 @@ const INTERFACE: &str = r#"
     <method name="DisplayPasskey">
       <arg type="o"/><arg type="u"/><arg type="q"/>
     </method>
+    <method name="DisplayPinCode">
+      <arg type="o"/><arg type="s"/>
+    </method>
   </interface>
 </node>"#;
 
 type Display = Rc<dyn Fn(Option<Passkey>)>;
 
-fn code_for(path: &ObjectPath, message: &Variant) -> Option<Passkey> {
-    let (device, value, entered) = message.get::<(ObjectPath, u32, u16)>()?;
-    (device == *path).then(|| Passkey::number(value, entered))?
+fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<Passkey> {
+    let (device, code) = match method {
+        "DisplayPasskey" => {
+            let (device, value, entered) = message.get::<(ObjectPath, u32, u16)>()?;
+            (device, Passkey::number(value, entered)?)
+        }
+        "DisplayPinCode" => {
+            let (device, value) = message.get::<(ObjectPath, String)>()?;
+            (device, Passkey::pin(&value)?)
+        }
+        _ => return None,
+    };
+    (device == *path).then_some(code)
 }
 
 impl Bluez {
@@ -40,8 +53,7 @@ impl Bluez {
             .register_object(path, &info)
             .method_call(move |_, sender, _, _, method, args, request| {
                 if sender == Some(service.as_str())
-                    && method == "DisplayPasskey"
-                    && let Some(code) = code_for(&target, &args)
+                    && let Some(code) = code_for(&target, method, &args)
                 {
                     show(Some(code));
                     request.return_value(None);
