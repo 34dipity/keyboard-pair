@@ -146,28 +146,11 @@ impl Bluez {
         if prompt.phase.get() == Phase::Released {
             return Err(Error::Agent);
         }
-        prompt.phase.set(Phase::Pairing);
-        let pair = self
-            .call(&keyboard.path, DEVICE, "Pair", None, 90_000)
-            .fuse();
-        let cancel = cancel.fuse();
-        pin_mut!(pair, cancel);
-        let result = select_biased! {
-            reply = pair => reply.map(|_| ()),
-            () = cancel => Err(Error::Cancelled),
-        };
-        if prompt.phase.get() == Phase::Released {
-            return result;
-        }
-        prompt.phase.set(Phase::Idle);
-        (prompt.show)(None);
-        let result = if matches!(result, Err(Error::Cancelled)) {
-            let stop = self
-                .call(&keyboard.path, DEVICE, "CancelPairing", None, CONTROL_MS)
-                .await;
-            finish(result, stop.map(|_| ()))
+        pin_mut!(cancel);
+        let result = if cancel.as_mut().now_or_never().is_some() {
+            Err(Error::Cancelled)
         } else {
-            result
+            self.pair_active(keyboard, prompt, cancel).await
         };
         if prompt.phase.get() == Phase::Released {
             return result;
@@ -183,5 +166,36 @@ impl Bluez {
             )
             .await;
         finish(result, cleanup.map(|_| ()))
+    }
+
+    async fn pair_active(
+        &self,
+        keyboard: &Keyboard,
+        prompt: &Prompt,
+        cancel: impl Future<Output = ()>,
+    ) -> Result<(), Error> {
+        prompt.phase.set(Phase::Pairing);
+        let pair = self
+            .call(&keyboard.path, DEVICE, "Pair", None, 90_000)
+            .fuse();
+        let cancel = cancel.fuse();
+        pin_mut!(pair, cancel);
+        let result = select_biased! {
+            reply = pair => reply.map(|_| ()),
+            () = cancel => Err(Error::Cancelled),
+        };
+        if prompt.phase.get() == Phase::Released {
+            return result;
+        }
+        prompt.phase.set(Phase::Idle);
+        (prompt.show)(None);
+        if matches!(result, Err(Error::Cancelled)) {
+            let stop = self
+                .call(&keyboard.path, DEVICE, "CancelPairing", None, CONTROL_MS)
+                .await;
+            finish(result, stop.map(|_| ()))
+        } else {
+            result
+        }
     }
 }
