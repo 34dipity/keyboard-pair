@@ -1,3 +1,4 @@
+mod audit;
 mod bluez;
 
 use std::{
@@ -12,8 +13,9 @@ use xtask::Campaign;
 const HELP: &str = "\
 Usage: xtask mutations
        xtask check-bluez
+       xtask audit-snapshot
 
-Run workspace mutations in bounded containers or inspect the local BlueZ interfaces.";
+Run workspace mutations, inspect BlueZ, or check the pinned RustSec advisories.";
 const CACHE: &str = "target/mutation";
 const BATCH_SIZE: usize = 12;
 
@@ -23,6 +25,7 @@ enum Task {
     Help,
     Mutations,
     CheckBluez,
+    AuditSnapshot,
 }
 
 impl Task {
@@ -33,6 +36,7 @@ impl Task {
             [arg] if arg == "-h" || arg == "--help" => Ok(Self::Help),
             [arg] if arg == "mutations" => Ok(Self::Mutations),
             [arg] if arg == "check-bluez" => Ok(Self::CheckBluez),
+            [arg] if arg == "audit-snapshot" => Ok(Self::AuditSnapshot),
             _ => Err(HELP.into()),
         }
     }
@@ -56,6 +60,7 @@ fn run(task: Task) -> Result<u8> {
         }
         Task::Mutations => mutations(),
         Task::CheckBluez => bluez::check(),
+        Task::AuditSnapshot => audit::snapshot(),
     }
 }
 
@@ -63,7 +68,7 @@ fn status_code(status: ExitStatus) -> Result<u8> {
     u8::try_from(
         status
             .code()
-            .ok_or_else(|| format!("Mutation runner interrupted: {status}"))?,
+            .ok_or_else(|| format!("Command interrupted: {status}"))?,
     )
     .map_err(Into::into)
 }

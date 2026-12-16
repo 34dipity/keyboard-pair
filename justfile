@@ -23,6 +23,10 @@ test:
 audit:
     gitleaks git --redact --no-banner
     cargo audit --db target/advisory-db
+    just audit-snapshot
+
+audit-snapshot:
+    cargo run --quiet --locked --package xtask -- audit-snapshot
 
 _mutation-image:
     mkdir -p target/tool-downloads
