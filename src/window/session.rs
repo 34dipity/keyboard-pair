@@ -87,7 +87,7 @@ pub fn open(
                 Err(_) => break,
                 Ok(Ok(client)) => client,
                 Ok(Err(error)) => {
-                    view.message(&error.to_string());
+                    view.unavailable(&error);
                     continue;
                 }
             };
@@ -191,7 +191,11 @@ impl View {
         self.scan.set_label("_Scan");
         match result {
             Err(error) => {
-                self.message(&error.to_string());
+                if matches!(error, Error::StopScan(_)) {
+                    self.message(&error.to_string());
+                } else {
+                    self.unavailable(&error);
+                }
                 return pending.filter(|action| matches!(action, Action::Close));
             }
             Ok(()) if self.list.row_at_index(0).is_none() => {
