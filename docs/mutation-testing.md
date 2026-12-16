@@ -10,13 +10,13 @@ Use an x86-64 Linux host with Docker, GitHub CLI, and access to public releases.
 The [image build](../checks/mutation.Dockerfile) downloads dependencies and checks the hashes of the tool archives.
 The image pins Rust 1.100.0, cargo-mutants 27.1.0, and just 1.59.0.
 
-Preview the [candidate list](https://mutants.rs/list.html) for the app.
+Preview the [candidate list](https://mutants.rs/list.html) for both packages in the [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html).
 
 ```sh
 mise x -- just mutation-list
 ```
 
-Run the full inventory for the `keyboard-pair` package.
+Run the full [workspace inventory](https://mutants.rs/workspaces.html) for the app and its test runner.
 
 ```sh
 mise x -- just mutations
@@ -25,9 +25,10 @@ mise x -- just mutations
 ## Understand the run
 
 The [runner](../tools/xtask/src/main.rs) uses one image ID for the inventory and all [shards](https://mutants.rs/shards.html).
-It processes up to 12 candidates per shard in sequence without shuffling.
+The runner processes up to 12 candidates per shard in sequence without shuffling.
 Each shard builds and tests the original source before testing changes.
-The tests use a private D-Bus daemon and a virtual display.
+The app tests use a private D-Bus daemon and a virtual display.
+The runner tests use local fixtures to check the command and reports without launching more containers.
 
 The container runs [in place](https://mutants.rs/in-place.html) on a copy of the source.
 It mounts `target/mutation` for the build cache and results.
@@ -41,7 +42,9 @@ A build has 420 seconds and a test run has 60 seconds.
 The command prints the image ID and a fresh directory under `target/mutation/results`.
 Each shard writes its native reports, diffs, and logs under `mutants.out`.
 The [result checker](../tools/xtask/src/lib.rs) compares every name in `outcomes.json` with the initial inventory.
-It rejects missing, duplicate, and unexpected results.
+The inventory must include both `keyboard-pair` and `xtask`.
+The checker rejects missing, duplicate, and unexpected results.
+It also checks that each result belongs to the package in the inventory.
 
 A caught mutant built and failed a test.
 A missed mutant passed the tests.
