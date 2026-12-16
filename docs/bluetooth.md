@@ -61,5 +61,13 @@ The client leaves device removal and trust settings to the desktop.
 ## Check the behavior
 
 Run `mise x -- just test` to exercise the [device rules](../src/devices.rs) and [six-digit codes](../src/passkey.rs).
+The tests check all 1,000,000 passkeys and all 65,536 appearance values.
+They also check all combinations of the lower 13 Class of Device bits with four patterns in the upper bits.
+
+The [display model](../src/bluez/pairing/tests.rs) checks 8,192 sequences.
+Each sequence starts with an idle or active agent and contains four events from a set of eight.
+The model predicts the reply and the visible code from the event history.
+The events cover corrections, a different code, legacy entry, another device, an invalid number, cancellation, and release.
+
 The [private bus tests](../tests/bluez/pairing.rs) inspect the exported agent, send requests with valid and invalid argument types, and check cleanup.
 The [window tests](../tests/bluez/window.rs) exercise pairing, reconnection, and service replacement without a physical radio.
