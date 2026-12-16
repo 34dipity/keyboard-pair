@@ -25,6 +25,24 @@ mod tests {
     use super::Passkey;
 
     #[test]
+    fn legacy_pin_must_be_six_ascii_digits() {
+        let code = Passkey::pin("012340").unwrap();
+        assert_eq!(code.digits(), "012340");
+        assert_eq!(code.entered(), 0);
+        for input in [
+            "",
+            "12345",
+            "1234567",
+            "1a2345",
+            "12345\n",
+            "+12345",
+            "１２３４５６",
+        ] {
+            assert!(Passkey::pin(input).is_none());
+        }
+    }
+
+    #[test]
     fn rejects_out_of_range_reports() {
         assert!(Passkey::number(1_000_000, 0).is_none());
         assert!(Passkey::number(0, 7).is_none());
