@@ -1,5 +1,4 @@
-use super::Project;
-use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::process::{Command, Output};
 
 const ROOT: &str = r#"<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
@@ -47,31 +46,10 @@ fn radio(root: &str, manager: &str, adapter: &str) -> Output {
 }
 
 fn inspect(root: &str, manager: &str, adapter: &str, device: &str) -> Output {
-    let project = Project::new();
-    project.write(
-        "busctl",
-        r#"#!/bin/sh
-test "$#" = 7 || exit 41
-test "$1 $2 $3 $4 $5 $6" = "--system --auto-start=no --no-pager --xml-interface introspect org.bluez" || exit 42
-case "$7" in
-  /) printf '%s' "$ROOT_XML" ;;
-  /org/bluez) printf '%s' "$MANAGER_XML" ;;
-  /org/bluez/hci3) printf '%s' "$ADAPTER_XML" ;;
-  /org/bluez/hci3/dev_00_11_22_33_44_55) printf '%s' "$DEVICE_XML" ;;
-  *) printf '%s' "$DEVICE_XML"
-     printf '%s' "$7" >&2
-     exit 43 ;;
-esac
-"#,
-    );
-    std::fs::set_permissions(
-        project.0.join("busctl"),
-        std::fs::Permissions::from_mode(0o700),
-    )
-    .unwrap();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     Command::new(env!("CARGO_BIN_EXE_xtask"))
         .arg("check-bluez")
-        .env("PATH", &project.0)
+        .env("PATH", fixtures)
         .env("ROOT_XML", root)
         .env("MANAGER_XML", manager)
         .env("ADAPTER_XML", adapter)

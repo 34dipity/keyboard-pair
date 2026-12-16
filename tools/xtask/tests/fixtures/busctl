@@ -1,0 +1,14 @@
+#!/bin/sh
+test "$#" = 7 || exit 41
+test "$1 $2 $3 $4 $5 $6" = "--system --auto-start=no --no-pager --xml-interface introspect org.bluez" || exit 42
+case "$7" in
+/) printf '%s' "${ROOT_XML?}" ;;
+/org/bluez) printf '%s' "${MANAGER_XML?}" ;;
+/org/bluez/hci3) printf '%s' "${ADAPTER_XML?}" ;;
+/org/bluez/hci3/dev_00_11_22_33_44_55) printf '%s' "${DEVICE_XML?}" ;;
+*)
+	printf '%s' "${DEVICE_XML?}"
+	printf '%s' "$7" >&2
+	exit 43
+	;;
+esac
