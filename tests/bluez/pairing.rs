@@ -18,12 +18,28 @@ fn cancellation_during_registration_only_unregisters_the_agent() {
             let register = radio.receive("RegisterAgent").await;
             cancel.send(()).unwrap();
             register.return_value(None);
-            radio.receive("UnregisterAgent").await.return_value(None);
+            let first = glib::future_with_timeout(Duration::from_secs(3), radio.calls.next())
+                .await
+                .unwrap()
+                .unwrap();
+            let started = first.method_name() == "Pair";
+            let unregister = if started {
+                let stop = radio.receive("CancelPairing").await;
+                first.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
+                stop.return_value(None);
+                radio.receive("UnregisterAgent").await
+            } else {
+                first
+            };
+            assert_eq!(unregister.method_name(), "UnregisterAgent");
+            unregister.return_value(None);
+            started
         };
-        let (result, ()) = join!(
+        let (result, started) = join!(
             client.pair(&keyboard, |_| {}, async { cancelled.await.unwrap() }),
             exchange
         );
+        assert!(!started);
         assert!(matches!(
             result,
             Err(keyboard_pair::bluez::Error::Cancelled)
