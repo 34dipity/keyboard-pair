@@ -1,3 +1,5 @@
+#[path = "bluez/pairing.rs"]
+mod pairing;
 mod support;
 
 use keyboard_pair::{bluez::Bluez, devices::Link};

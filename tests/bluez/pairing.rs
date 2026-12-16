@@ -1,0 +1,144 @@
+use crate::support::{self, Bus, DEVICE, devices, inventory, run};
+use futures::{StreamExt, channel::mpsc, join};
+use gio::glib::{self, Variant, prelude::*, variant::ObjectPath};
+use gio::{DBusCallFlags, DBusConnection, DBusMethodInvocation};
+use keyboard_pair::{bluez::Bluez, devices::Link, passkey::Passkey};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+struct Radio {
+    service: DBusConnection,
+    calls: mpsc::UnboundedReceiver<DBusMethodInvocation>,
+    paired: Rc<Cell<bool>>,
+}
+
+impl Radio {
+    fn start(bus: &Bus) -> Self {
+        let service = bus.bluez();
+        let paired = Rc::new(Cell::new(false));
+        let current = paired.clone();
+        inventory(&service, move || devices(current.get(), current.get()));
+        let (tx, calls) = mpsc::unbounded();
+        let agent = tx.clone();
+        support::serve(
+            &service,
+            "/org/bluez",
+            "org.bluez.AgentManager1",
+            "<method name='RegisterAgent'><arg type='o'/><arg type='s'/></method>
+             <method name='UnregisterAgent'><arg type='o'/></method>",
+            move |_, _, request| agent.unbounded_send(request).unwrap(),
+        );
+        support::serve(
+            &service,
+            DEVICE,
+            "org.bluez.Device1",
+            "<method name='Pair'/><method name='CancelPairing'/>",
+            move |_, _, request| tx.unbounded_send(request).unwrap(),
+        );
+        Self {
+            service,
+            calls,
+            paired,
+        }
+    }
+
+    async fn receive(&mut self, expected: &str) -> DBusMethodInvocation {
+        let request = glib::future_with_timeout(Duration::from_secs(3), self.calls.next())
+            .await
+            .unwrap_or_else(|_| panic!("Missing {expected}"))
+            .unwrap();
+        assert_eq!(request.method_name(), expected);
+        request
+    }
+
+    async fn begin(&mut self) -> (Agent, DBusMethodInvocation) {
+        let register = self.receive("RegisterAgent").await;
+        let (path, capability) = register.parameters().get::<(ObjectPath, String)>().unwrap();
+        assert_eq!(capability, "DisplayOnly");
+        let client = register.sender().unwrap().to_string();
+        register.return_value(None);
+        let pair = self.receive("Pair").await;
+        assert_eq!(pair.sender().unwrap(), client);
+        assert_eq!(pair.object_path(), DEVICE);
+        (Agent { client, path }, pair)
+    }
+
+    async fn end(&mut self, agent: &Agent) {
+        let unregister = self.receive("UnregisterAgent").await;
+        assert_eq!(
+            unregister.parameters().get::<(ObjectPath,)>().unwrap().0,
+            agent.path
+        );
+        unregister.return_value(None);
+    }
+}
+
+struct Agent {
+    client: String,
+    path: ObjectPath,
+}
+
+impl Agent {
+    async fn call(
+        &self,
+        service: &DBusConnection,
+        method: &str,
+        parameters: Variant,
+    ) -> Result<Variant, glib::Error> {
+        service
+            .call_future(
+                Some(&self.client),
+                &self.path,
+                "org.bluez.Agent1",
+                method,
+                Some(&parameters),
+                None,
+                DBusCallFlags::NONE,
+                2000,
+            )
+            .await
+    }
+}
+
+fn report(device: &str, value: u32, entered: u16) -> Variant {
+    (ObjectPath::try_from(device).unwrap(), value, entered).to_variant()
+}
+
+#[test]
+fn delivers_the_full_passkey_updates_progress_and_clears_the_screen() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let screen = Rc::new(RefCell::new(Vec::new()));
+        let events = screen.clone();
+        let display = move |value: Option<Passkey>| {
+            events
+                .borrow_mut()
+                .push(value.map(|key| (key.digits().to_owned(), key.entered())));
+        };
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            for n in [0, 1, 6] {
+                agent
+                    .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, n))
+                    .await
+                    .unwrap();
+                assert_eq!(
+                    screen.borrow().last(),
+                    Some(&Some(("000042".to_owned(), n)))
+                );
+            }
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(&keyboard, display, std::future::pending()),
+            exchange
+        );
+        assert_eq!(result.unwrap().link, Link::Connected);
+        assert_eq!(screen.borrow().last(), Some(&None));
+    });
+}
