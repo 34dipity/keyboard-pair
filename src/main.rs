@@ -7,6 +7,7 @@ use keyboard_pair::{
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
+use std::{cell::RefCell, rc::Rc};
 
 const HELP: &str = "\
 Pair Bluetooth keyboards and display the six-digit code.
@@ -48,7 +49,9 @@ fn main() -> ExitCode {
             let _ = writeln!(io::stderr(), "{error}");
             match error {
                 Error::Usage => ExitCode::from(2),
-                Error::Interrupted => ExitCode::from(130),
+                Error::Interrupted | Error::Bluetooth(BluetoothError::Cancelled) => {
+                    ExitCode::from(130)
+                }
                 _ => ExitCode::FAILURE,
             }
         }
@@ -85,11 +88,50 @@ async fn pair(name: &str) -> Result<(), Error> {
     let client = Bluez::system().await?;
     let inventory = client.inventory().await?;
     let keyboard = inventory.find(name)?.ok_or(BluetoothError::Missing)?;
-    if keyboard.link == Link::Available && !io::stderr().is_terminal() {
+    if keyboard.link != Link::Available {
+        return print_keyboards(&[client.connect(keyboard).await?]);
+    }
+    if !io::stderr().is_terminal() {
         return Err(Error::NoTerminal);
     }
-    let connected = client.connect(keyboard).await?;
-    print_keyboards(&[connected])
+    writeln!(
+        io::stderr(),
+        "Type the code on {} and press Enter.",
+        keyboard.name
+    )?;
+    let (abort, failed) = futures::channel::oneshot::channel();
+    let abort = RefCell::new(Some(abort));
+    let failure = Rc::new(RefCell::new(None));
+    let output = failure.clone();
+    let show = move |value: Option<keyboard_pair::passkey::Passkey>| {
+        let mut line = io::stderr().lock();
+        let result = match value {
+            Some(code) => write!(
+                line,
+                "\r\x1b[2KPIN    {}    {}/6",
+                code.digits(),
+                code.entered()
+            ),
+            None => write!(line, "\r\x1b[2K"),
+        };
+        if let Err(error) = result.and_then(|_| line.flush())
+            && let Some(cancel) = abort.borrow_mut().take()
+        {
+            *output.borrow_mut() = Some(error);
+            let _ = cancel.send(());
+        }
+    };
+    let cancel = async {
+        select_biased! {
+            _ = failed.fuse() => (),
+            () = interrupted().fuse() => (),
+        }
+    };
+    let result = client.pair(keyboard, show, cancel).await;
+    if let Some(error) = failure.take() {
+        return Err(error.into());
+    }
+    print_keyboards(&[result?])
 }
 
 async fn interrupted() {
