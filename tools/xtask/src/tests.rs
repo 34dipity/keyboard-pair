@@ -37,7 +37,7 @@ fn report(entries: &[Value]) -> String {
 #[test]
 fn every_candidate_has_one_result_after_a_passing_baseline() {
     let mut run = Campaign::from_list(&inventory(&["a", "b", "c"])).unwrap();
-    assert_eq!(run.len(), 3);
+    assert_eq!(run.total(), 3);
     run.record(&report(&[baseline(), caught("a"), unviable("b")]), 0)
         .unwrap();
     run.record(&report(&[baseline(), caught("c")]), 0).unwrap();
