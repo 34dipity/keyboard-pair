@@ -24,6 +24,7 @@ For example, Fn+2 corresponds to `REALFORCE_2`.
 Check the [REALFORCE R3 manual](https://realforce.co.jp/support/manual/data/R3HA11.pdf) before reusing a slot.
 
 Wake the keyboard and switch to its saved slot to reconnect.
+The list updates when a saved keyboard wakes or disconnects.
 Choose **Connect** if the app shows **Paired**.
 For a wired connection, plug in the USB cable and press Fn+5.
 
@@ -62,7 +63,7 @@ The [BlueZ agent](https://bluez.readthedocs.io/en/latest/agent-api/) handles req
 A request from a different Bluetooth app uses its own agent.
 
 If pairing times out, put the keyboard back in pairing mode and scan again.
-If Bluetooth restarts during pairing, the app clears the code.
+If Bluetooth restarts, the app clears the code and the device list.
 Select **Scan** and choose the keyboard again.
 The app supports keyboards that accept a six-digit code.
 It leaves saved devices, trust settings, and desktop notification preferences intact.
@@ -95,6 +96,9 @@ The [window tests](../tests/bluez/window.rs) check that the digits stay visible 
 
 To check a saved keyboard on the computer, run `keyboard-pair status` and compare the result with the app window.
 You can keep the existing pairing throughout the check.
+
+Run `mise x -- just check-bluez` to [check the local Bluetooth interfaces](bluetooth.md#check-the-installed-bluez-interfaces).
+The check needs `busctl` and a device that BlueZ already knows.
 
 ## Check the implementation
 
