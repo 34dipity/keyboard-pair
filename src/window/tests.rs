@@ -24,21 +24,25 @@ fn legacy_prompt_shows_the_code_without_a_fictitious_entry_count() {
 
 #[gtk::test]
 async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
-    check_large_text("Sans 18", Link::Available, "large").await;
-    check_large_text("DejaVu Sans 18", Link::Saved, "wide-font").await;
+    check_large_text("Sans 18", Link::Available, "large", 360).await;
+    check_large_text("DejaVu Sans 18", Link::Saved, "wide-font", 360).await;
+    check_large_text("DejaVu Sans 18", Link::Saved, "medium", 420).await;
+    check_large_text("DejaVu Sans 18", Link::Saved, "inline", 464).await;
 }
 
-async fn check_large_text(font_name: &str, link: Link, preview: &str) {
+async fn check_large_text(font_name: &str, link: Link, preview: &str, requested: i32) {
     let view = View::new();
     let settings = gtk::Settings::default().unwrap();
     let old = settings.gtk_font_name();
     settings.set_gtk_font_name(Some(font_name));
     let target = keyboard(1, link);
     view.render(std::slice::from_ref(&target), |_| {});
-    view.window.set_default_size(360, 500);
+    view.window.set_default_size(requested, 500);
     view.window.present();
     painted(&view.window, &format!("{preview}-list")).await;
     let title_lines = view.title.layout().line_count();
+    let title = view.title.compute_bounds(&view.window).unwrap();
+    let button = view.scan.compute_bounds(&view.window).unwrap();
     let name_lines = descendants(&view.list)
         .into_iter()
         .filter_map(|w| w.downcast::<gtk::Label>().ok())
@@ -64,7 +68,18 @@ async fn check_large_text(font_name: &str, link: Link, preview: &str) {
     settings.set_gtk_font_name(old.as_deref());
     assert!(title_lines <= 2, "Title split into {title_lines} lines");
     assert_eq!(name_lines, 1, "Slot split into {name_lines} lines");
-    assert!(width <= 360, "Window grew to {width}");
+    assert!(width <= requested, "Window grew to {width}");
+    if requested == 464 {
+        assert!(
+            button.x() >= title.x() + title.width(),
+            "Scan should fit beside the heading"
+        );
+    } else {
+        assert!(
+            button.y() >= title.y() + title.height(),
+            "Scan should fit below the heading"
+        );
+    }
     assert_eq!(lines, 1);
     assert!(actual <= allocated, "Digits take {actual} of {allocated}");
     assert!(code >= 32 * gtk::pango::SCALE);
