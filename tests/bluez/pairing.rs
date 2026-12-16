@@ -127,6 +127,11 @@ fn cancel_pending_request_hides_the_code_before_cleanup() {
             cancel.send(()).unwrap();
             let stop = radio.receive("CancelPairing").await;
             assert!(!visible.get());
+            let late = agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 1))
+                .await;
+            assert!(late.is_err());
+            assert!(!visible.get());
             assert_eq!(stop.sender(), pair.sender());
             pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
             stop.return_value(None);
