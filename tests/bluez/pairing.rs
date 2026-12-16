@@ -40,17 +40,22 @@ fn timeout_stops_the_pairing_attempt_before_unregistering() {
         let mut radio = Radio::start(bus);
         let client = Bluez::on(bus.connection()).await.unwrap();
         let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
-        let exchange = async {
-            let (agent, pair) = radio.begin().await;
-            pair.return_dbus_error("org.freedesktop.DBus.Error.NoReply", "No reply");
-            radio.receive("CancelPairing").await.return_value(None);
-            radio.end(&agent).await;
-        };
-        let (result, ()) = join!(
-            client.pair(&keyboard, |_| {}, std::future::pending()),
-            exchange
-        );
-        assert!(result.unwrap_err().to_string().contains("timed out"));
+        for kind in ["NoReply", "Timeout", "TimedOut"] {
+            let exchange = async {
+                let (agent, pair) = radio.begin().await;
+                pair.return_dbus_error(&format!("org.freedesktop.DBus.Error.{kind}"), "No reply");
+                radio.receive("CancelPairing").await.return_value(None);
+                radio.end(&agent).await;
+            };
+            let (result, ()) = join!(
+                client.pair(&keyboard, |_| {}, std::future::pending()),
+                exchange
+            );
+            assert!(
+                matches!(result, Err(keyboard_pair::bluez::Error::PairTimeout(_))),
+                "{kind}: {result:?}"
+            );
+        }
     });
 }
 
