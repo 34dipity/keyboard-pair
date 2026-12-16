@@ -63,11 +63,20 @@ async fn shortcuts_operate_the_window_and_leave_unrelated_keys_alone() {
     let service = bus.bluez();
     inventory(&service, || devices(false, false));
     support::adapter(&service);
-    let window = open(&bus);
+    let attempts = Rc::new(std::cell::Cell::new(0));
+    let count = attempts.clone();
+    let connection = bus.connection();
+    let window = window::open(None, async move || {
+        count.set(count.get() + 1);
+        Bluez::on(connection.clone()).await
+    });
     wait_for(|| label(&window, "Available")).await;
     assert!(!press(&window, Key::w, ModifierType::empty()));
+    assert!(press(&window, Key::Escape, ModifierType::empty()));
     assert!(press(&window, Key::r, ModifierType::CONTROL_MASK));
     wait_for(|| label(&window, "Scanning")).await;
+    assert_eq!(attempts.get(), 2, "Idle Escape should leave the bus alone");
+    assert!(!press(&window, Key::Escape, ModifierType::CONTROL_MASK));
     assert!(press(&window, Key::Escape, ModifierType::empty()));
     wait_for(|| !label(&window, "Scanning")).await;
     assert!(press(&window, Key::w, ModifierType::CONTROL_MASK));
