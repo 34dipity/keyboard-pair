@@ -1,0 +1,10 @@
+---
+pre-commit:
+  commands:
+    rustfmt:
+      glob: "**/*.rs"
+      run: mise x -- rustfmt --edition 2024 --check --config skip_children=true {staged_files}
+pre-push:
+  commands:
+    check:
+      run: mise x -- just check
