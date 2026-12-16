@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Keyboard Pairing
+Comment=Pair Bluetooth keyboards and display the six-digit code
+Exec=keyboard-pair gui
+Icon=local.keyboardpair.KeyboardPairing
+Terminal=false
+Categories=Utility;GTK;
+Keywords=Bluetooth;REALFORCE;R3;PIN;Passkey;Keyboard;
+StartupNotify=true
