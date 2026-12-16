@@ -1,3 +1,5 @@
+#[path = "bluez/discovery.rs"]
+mod discovery;
 #[path = "bluez/pairing.rs"]
 mod pairing;
 mod support;
