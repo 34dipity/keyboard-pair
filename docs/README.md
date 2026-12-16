@@ -1,0 +1,86 @@
+# Pair Bluetooth keyboards on Linux
+
+## Pair a keyboard
+
+Open **Keyboard Pairing** from the app menu and select **Scan**.
+Put the keyboard in pairing mode.
+Choose **Pair** beside the matching name and identifier.
+The code appears in the same window.
+
+Type all six digits on the selected keyboard, including any leading zeros.
+Press Enter on that keyboard.
+The app shows the number of digits entered when the keyboard reports it.
+Wait for **Connected**.
+
+Use **Cancel** to stop pairing or **Stop** to end a scan.
+Press Ctrl+R to scan, Esc to cancel, or Ctrl+W to close the window.
+
+## Choose a keyboard slot
+
+On a REALFORCE R3, press Fn+P to start pairing.
+Hold Fn and press an unused slot number from 1 to 4.
+For example, Fn+2 corresponds to `REALFORCE_2`.
+Check the [REALFORCE R3 manual](https://realforce.co.jp/support/manual/data/R3HA11.pdf) before reusing a slot.
+
+Wake the keyboard and switch to its saved slot to reconnect.
+Choose **Connect** if the app shows **Paired**.
+For a wired connection, plug in the USB cable and press Fn+5.
+
+## Use the terminal
+
+Run `keyboard-pair status` to list known keyboards.
+Run `keyboard-pair scan` to search for 15 seconds.
+Choose a duration from 1 to 120 seconds.
+
+```sh
+keyboard-pair scan 5
+```
+
+Use the exact name or short identifier from the list.
+Quote names that contain spaces.
+If two keyboards share a name, use the identifier or choose a row in the window.
+
+```sh
+keyboard-pair pair REALFORCE_1
+```
+
+You can start the command before switching the keyboard to pairing mode.
+The command waits up to 60 seconds for a missing device.
+It reconnects a saved keyboard without starting another pairing request.
+Press Ctrl+C to stop waiting.
+
+The code appears on one line in the terminal.
+The command requires a terminal on standard error for new pairings.
+Avoid recording the terminal during entry.
+
+## Pairing problems
+
+Start pairing in Keyboard Pairing.
+The [BlueZ agent](https://bluez.readthedocs.io/en/latest/agent-api/) handles requests that the app starts.
+A request from a different Bluetooth app uses its own agent.
+
+If pairing times out, put the keyboard back in pairing mode and scan again.
+The app supports keyboards that accept a six-digit code.
+It leaves saved devices, trust settings, and desktop notification preferences intact.
+
+## Build and check the app
+
+Use Linux with BlueZ, GTK 4.14 or later, and mise.
+Install the GTK development files, `pkg-config`, a C compiler, `desktop-file-utils`, and `gtk-update-icon-cache`.
+Review the tool versions in `mise.toml` and run the commands from the repository root.
+
+```sh
+mise trust
+mise install
+mise x -- just install
+```
+
+The installer places `keyboard-pair` in `~/.local/bin` and installs the menu entry and icon under the user data directory.
+Add `~/.local/bin` to `PATH` for terminal access.
+
+Run `mise x -- just check` for formatting, lint, type checks, tests, and dependency and secret scans.
+The tests use private D-Bus sessions and virtual displays.
+They need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `xauth`, `xdotool`, and `xvfb-run`.
+The dependency audit needs network access.
+
+Read the [interface guide](interface.md) and the [pairing agent decision](adr/display-passkeys-in-the-pairing-client.md) for design details.
