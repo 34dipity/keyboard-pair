@@ -235,6 +235,10 @@ fn release_hides_the_code_and_skips_duplicate_unregistration() {
                 .await
                 .unwrap();
             assert!(!visible.get());
+            agent
+                .call(&radio.service, "Cancel", ().to_variant())
+                .await
+                .unwrap();
             assert!(
                 agent
                     .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 2))
