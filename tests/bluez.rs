@@ -8,6 +8,31 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn empty_status_suggests_a_scan_on_standard_error() {
+    use gio::glib::{prelude::*, variant::ObjectPath};
+    use std::collections::BTreeMap;
+    run(async |bus| {
+        let service = bus.bluez();
+        inventory(&service, || {
+            let adapter = ObjectPath::try_from(support::ADAPTER).unwrap();
+            let properties = BTreeMap::from([("Powered", true.to_variant())]);
+            (BTreeMap::from([(
+                adapter,
+                BTreeMap::from([("org.bluez.Adapter1", properties)]),
+            )]),)
+                .to_variant()
+        });
+        let mut command = bus.command();
+        let result = gio::spawn_blocking(move || command.arg("status").output().unwrap())
+            .await
+            .unwrap();
+        assert!(result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("keyboard-pair scan"));
+    });
+}
+
+#[test]
 fn connection_race_requires_readback_before_success() {
     use std::{cell::Cell, rc::Rc};
     for already_connected in [true, false] {
