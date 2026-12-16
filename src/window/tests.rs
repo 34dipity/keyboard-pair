@@ -2,6 +2,39 @@ use super::View;
 use gtk::prelude::*;
 
 #[gtk::test]
+async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
+    let view = View::new();
+    let settings = gtk::Settings::default().unwrap();
+    let old = settings.gtk_font_name();
+    settings.set_gtk_font_name(Some("Sans 18"));
+    let target = keyboard(1, Link::Available);
+    view.render(std::slice::from_ref(&target), |_| {});
+    view.window.set_default_size(360, 500);
+    view.window.present();
+    painted(&view.window, "large-list").await;
+    let prompt = Prompt::new(&target);
+    view.window.set_child(Some(&prompt.page));
+    prompt.display(Passkey::number(21743, 2));
+    painted(&view.window, "large-code").await;
+    let digits = descendants(&prompt.page)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .find(|l| l.text() == "021743")
+        .unwrap();
+    let width = view.window.width();
+    let actual = digits.layout().pixel_size().0;
+    let allocated = digits.width();
+    let code = font(&digits);
+    let lines = digits.layout().line_count();
+    view.window.destroy();
+    settings.set_gtk_font_name(old.as_deref());
+    assert!(width <= 360, "Window grew to {width}");
+    assert_eq!(lines, 1);
+    assert!(actual <= allocated, "Digits take {actual} of {allocated}");
+    assert!(code >= 32 * gtk::pango::SCALE);
+}
+
+#[gtk::test]
 fn preserve_focus_by_device_and_return_to_scan_if_the_action_disappears() {
     let view = View::new();
     let first = keyboard(1, Link::Available);
