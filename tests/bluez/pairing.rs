@@ -356,14 +356,14 @@ fn accepts_only_the_selected_device_and_the_registered_service() {
     });
 }
 
-struct Radio {
-    service: DBusConnection,
+pub(super) struct Radio {
+    pub(super) service: DBusConnection,
     calls: mpsc::UnboundedReceiver<DBusMethodInvocation>,
-    paired: Rc<Cell<bool>>,
+    pub(super) paired: Rc<Cell<bool>>,
 }
 
 impl Radio {
-    fn start(bus: &Bus) -> Self {
+    pub(super) fn start(bus: &Bus) -> Self {
         let service = bus.bluez();
         let paired = Rc::new(Cell::new(false));
         let current = paired.clone();
@@ -392,7 +392,7 @@ impl Radio {
         }
     }
 
-    async fn receive(&mut self, expected: &str) -> DBusMethodInvocation {
+    pub(super) async fn receive(&mut self, expected: &str) -> DBusMethodInvocation {
         let request = glib::future_with_timeout(Duration::from_secs(3), self.calls.next())
             .await
             .unwrap_or_else(|_| panic!("Missing {expected}"))
@@ -401,7 +401,7 @@ impl Radio {
         request
     }
 
-    async fn begin(&mut self) -> (Agent, DBusMethodInvocation) {
+    pub(super) async fn begin(&mut self) -> (Agent, DBusMethodInvocation) {
         let register = self.receive("RegisterAgent").await;
         let (path, capability) = register.parameters().get::<(ObjectPath, String)>().unwrap();
         assert_eq!(capability, "DisplayOnly");
@@ -413,7 +413,7 @@ impl Radio {
         (Agent { client, path }, pair)
     }
 
-    async fn end(&mut self, agent: &Agent) {
+    pub(super) async fn end(&mut self, agent: &Agent) {
         let unregister = self.receive("UnregisterAgent").await;
         assert_eq!(
             unregister.parameters().get::<(ObjectPath,)>().unwrap().0,
@@ -423,13 +423,13 @@ impl Radio {
     }
 }
 
-struct Agent {
+pub(super) struct Agent {
     client: String,
     path: ObjectPath,
 }
 
 impl Agent {
-    async fn call(
+    pub(super) async fn call(
         &self,
         service: &DBusConnection,
         method: &str,
@@ -450,7 +450,7 @@ impl Agent {
     }
 }
 
-fn report(device: &str, value: u32, entered: u16) -> Variant {
+pub(super) fn report(device: &str, value: u32, entered: u16) -> Variant {
     (ObjectPath::try_from(device).unwrap(), value, entered).to_variant()
 }
 

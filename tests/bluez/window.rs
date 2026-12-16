@@ -4,6 +4,50 @@ use gtk::prelude::*;
 use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+use crate::pairing::{Radio, report};
+
+#[gtk::test]
+async fn pair_while_scanning_and_show_all_six_digits_until_bluez_finishes() {
+    let bus = Bus::start();
+    let mut radio = Radio::start(&bus);
+    support::adapter(&radio.service);
+    let window = open(&bus);
+    wait_for(|| label(&window, "Available")).await;
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Scanning")).await;
+    button(&window, "Pair").emit_clicked();
+    let (agent, pair) = radio.begin().await;
+    assert!(label(&window, "REALFORCE_1"));
+    assert!(label(&window, "hci0/4455"));
+    assert!(button(&window, "Cancel").is_sensitive());
+    for count in [0, 3, 6] {
+        agent
+            .call(
+                &radio.service,
+                "DisplayPasskey",
+                report(support::DEVICE, 42, count),
+            )
+            .await
+            .unwrap();
+        assert!(label(&window, "000042"));
+        assert!(label(&window, &format!("{count} of 6")));
+        assert!(label(&window, "Enter"));
+        assert!(!label(&window, "Scan"));
+    }
+    agent
+        .call(&radio.service, "Cancel", ().to_variant())
+        .await
+        .unwrap();
+    assert!(!label(&window, "000042"));
+    radio.paired.set(true);
+    pair.return_value(None);
+    radio.end(&agent).await;
+    wait_for(|| label(&window, "Connected")).await;
+    assert!(!label(&window, "000042"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
 #[gtk::test]
 async fn connect_saved_keyboard_without_new_pairing_or_a_code() {
     let bus = Bus::start();
