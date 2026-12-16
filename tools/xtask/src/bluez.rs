@@ -91,6 +91,19 @@ fn children<'a>(doc: &'a Document<'_>, prefix: &str) -> Vec<&'a str> {
         .collect()
 }
 
+fn device(xml: &str) -> Result<()> {
+    let doc = parse(xml)?;
+    let device = member(doc.root_element(), "interface", "org.bluez.Device1")?;
+    for operation in ["Pair", "CancelPairing", "Connect"] {
+        method(device, operation, &[])?;
+    }
+    for name in ["Paired", "Bonded", "Connected", "Blocked"] {
+        property(device, name, "b")?;
+    }
+    property(device, "Adapter", "o")?;
+    property(device, "Alias", "s")
+}
+
 pub(super) fn check() -> Result<u8> {
     let root = inspect("/")?;
     let doc = parse(&root)?;
@@ -110,6 +123,7 @@ pub(super) fn check() -> Result<u8> {
     if radios.is_empty() {
         return Err("No Bluetooth adapter available for inspection".into());
     }
+    let mut checked = false;
     for radio in radios {
         let adapter = inspect(&format!("/org/bluez/{radio}"))?;
         let doc = parse(&adapter)?;
@@ -117,7 +131,14 @@ pub(super) fn check() -> Result<u8> {
         method(control, "StartDiscovery", &[])?;
         method(control, "StopDiscovery", &[])?;
         property(control, "Powered", "b")?;
+        for child in children(&doc, "dev_") {
+            device(&inspect(&format!("/org/bluez/{radio}/{child}"))?)?;
+            checked = true;
+        }
     }
-    println!("Checked ObjectManager, AgentManager1, and Adapter1.");
+    if !checked {
+        return Err("No Bluetooth device available for inspection".into());
+    }
+    println!("Checked ObjectManager, AgentManager1, Adapter1, and Device1.");
     Ok(0)
 }
