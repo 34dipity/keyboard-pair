@@ -5,6 +5,47 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn idle_status_tracks_a_saved_keyboard_without_discovery() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    let connected = Rc::new(std::cell::Cell::new(true));
+    let current = connected.clone();
+    inventory(&service, move || devices(true, current.get()));
+    let window = open(&bus);
+    wait_for(|| label(&window, "Connected")).await;
+    for (active, expected) in [(false, "Paired"), (true, "Connected")] {
+        connected.set(active);
+        let data = std::collections::BTreeMap::from([("Connected", active.to_variant())]);
+        let args = ("org.bluez.Device1", data, Vec::<String>::new()).to_variant();
+        service
+            .emit_signal(
+                None,
+                support::DEVICE,
+                "org.freedesktop.DBus.Properties",
+                "PropertiesChanged",
+                Some(&args),
+            )
+            .unwrap();
+        let changed = glib::future_with_timeout(
+            Duration::from_secs(1),
+            wait_for(|| label(&window, expected)),
+        )
+        .await;
+        assert!(
+            changed.is_ok(),
+            "saved keyboard did not refresh to {expected}"
+        );
+        if !active {
+            assert!(button(&window, "Connect").grab_focus());
+        }
+    }
+    assert!(button(&window, "Scan").is_focus());
+    assert!(!label(&window, "Scanning"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn idle_choices_expire_when_bluez_restarts() {
     let bus = Bus::start();
     let service = bus.bluez();
