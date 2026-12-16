@@ -40,15 +40,15 @@ impl Keyboard {
             None => status.into(),
         }
     }
+}
 
-    pub fn realforce_slot(&self) -> Option<u8> {
-        match self.name.to_ascii_uppercase().strip_prefix("REALFORCE_")? {
-            "1" => Some(1),
-            "2" => Some(2),
-            "3" => Some(3),
-            "4" => Some(4),
-            _ => None,
-        }
+pub fn realforce_slot(name: &str) -> Option<u8> {
+    match name.to_ascii_uppercase().strip_prefix("REALFORCE_")? {
+        "1" => Some(1),
+        "2" => Some(2),
+        "3" => Some(3),
+        "4" => Some(4),
+        _ => None,
     }
 }
 
@@ -143,7 +143,8 @@ impl Inventory {
                 link,
             });
         }
-        keyboards.sort_by_cached_key(|k| (k.realforce_slot().is_none(), k.name.to_lowercase()));
+        keyboards
+            .sort_by_cached_key(|k| (realforce_slot(&k.name).is_none(), k.name.to_lowercase()));
         Ok(Self {
             keyboards,
             has_adapter,

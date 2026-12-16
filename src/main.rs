@@ -2,7 +2,7 @@ use futures::{FutureExt, future::FusedFuture, select_biased};
 use gio::glib;
 use keyboard_pair::{
     bluez::{Bluez, Error as BluetoothError},
-    devices::{Ambiguous, Keyboard, Link},
+    devices::{Ambiguous, Inventory, Keyboard, Link, realforce_slot},
 };
 use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
@@ -86,7 +86,21 @@ fn dispatch(args: &[&str]) -> Result<(), Error> {
 
 async fn pair(name: &str) -> Result<(), Error> {
     let client = Bluez::system().await?;
-    let inventory = client.inventory().await?;
+    let mut inventory = client.inventory().await?;
+    if inventory.find(name)?.is_none() {
+        if !io::stderr().is_terminal() {
+            return Err(Error::NoTerminal);
+        }
+        if let Some(slot) = realforce_slot(name) {
+            writeln!(
+                io::stderr(),
+                "On a REALFORCE R3, press Fn+P, then Fn+{slot} if slot {slot} is free."
+            )?;
+        } else {
+            writeln!(io::stderr(), "Put the keyboard in pairing mode.")?;
+        }
+        inventory = search(&client, 60, Some(name)).await?;
+    }
     let keyboard = inventory.find(name)?.ok_or(BluetoothError::Missing)?;
     if keyboard.link != Link::Available {
         return print_keyboards(&[client.connect(keyboard).await?]);
@@ -143,12 +157,17 @@ async fn interrupted() {
 }
 
 async fn scan(seconds: u64) -> Result<(), Error> {
+    let client = Bluez::system().await?;
+    let inventory = search(&client, seconds, None).await?;
+    print_keyboards(&inventory.keyboards)
+}
+
+async fn search(client: &Bluez, seconds: u64, query: Option<&str>) -> Result<Inventory, Error> {
     let mut cancel = Box::pin(interrupted().fuse());
     if cancel.as_mut().now_or_never().is_some() {
         return Err(Error::Interrupted);
     }
-    let client = Bluez::system().await?;
-    let mut rows = Vec::new();
+    let mut latest = None;
     writeln!(io::stderr(), "Scanning for keyboards…")?;
     let deadline = async {
         select_biased! {
@@ -158,14 +177,15 @@ async fn scan(seconds: u64) -> Result<(), Error> {
     };
     client
         .scan(deadline, |view| {
-            rows = view.keyboards;
-            Ok(false)
+            let found = query.is_some_and(|q| !matches!(view.find(q), Ok(None)));
+            latest = Some(view);
+            Ok(found)
         })
         .await?;
     if cancel.is_terminated() {
         return Err(Error::Interrupted);
     }
-    print_keyboards(&rows)
+    latest.ok_or(BluetoothError::Missing.into())
 }
 
 fn print_keyboards(rows: &[Keyboard]) -> Result<(), Error> {
