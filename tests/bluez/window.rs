@@ -5,6 +5,38 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn daemon_loss_drops_stale_scan_results() {
+    for scanning in [true, false] {
+        let bus = Bus::start();
+        let service = bus.bluez();
+        support::adapter(&service);
+        inventory(&service, || devices(false, false));
+        let window = open(&bus);
+        wait_for(|| label(&window, "Available")).await;
+        if scanning {
+            button(&window, "Scan").emit_clicked();
+            wait_for(|| label(&window, "Scanning")).await;
+        }
+        service.close_sync(None::<&gio::Cancellable>).unwrap();
+        if !scanning {
+            button(&window, "Scan").emit_clicked();
+        }
+        wait_for(|| {
+            label(&window, "Bluetooth service changed")
+                || label(&window, "Bluetooth is unavailable")
+        })
+        .await;
+        assert!(
+            !label(&window, "Available"),
+            "stale device still selectable while scanning = {scanning}"
+        );
+        assert!(button(&window, "Scan").is_sensitive());
+        window.close();
+        wait_for(|| !window.is_visible()).await;
+    }
+}
+
+#[gtk::test]
 async fn losing_bluez_during_entry_hides_the_keyboard_until_a_fresh_scan() {
     let bus = Bus::start();
     let mut radio = Radio::start(&bus);
