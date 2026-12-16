@@ -109,22 +109,33 @@ impl Bluez {
             () = cancel => return Err(Error::Cancelled),
             reply = self.refresh(selected).fuse() => reply?,
         };
-        if current.link != Link::Available || selected.link != Link::Available {
-            return self.connect(&current).await;
+        if current.link == Link::Available && selected.link == Link::Available {
+            self.with_agent(&current, display, cancel.as_mut()).await?;
         }
+        select_biased! {
+            () = cancel => Err(Error::Cancelled),
+            reply = self.connect(&current).fuse() => reply,
+        }
+    }
+
+    async fn with_agent(
+        &self,
+        current: &Keyboard,
+        display: impl Fn(Option<Passkey>) + 'static,
+        cancel: impl Future<Output = ()>,
+    ) -> Result<(), Error> {
         let path = ObjectPath::try_from("/app/keyboard_pair/agent").map_err(|_| Error::Agent)?;
         let prompt = Rc::new(Prompt {
             show: Box::new(display),
             phase: Cell::new(Phase::Idle),
         });
-        let registration = self.export(&path, &current, prompt.clone())?;
-        let result = self.request(&current, &path, &prompt, cancel).await;
+        let registration = self.export(&path, current, prompt.clone())?;
+        let result = self.request(current, &path, &prompt, cancel).await;
         let cleanup = self
             .connection
             .unregister_object(registration)
             .map_err(|_| Error::Agent);
-        finish(result, cleanup)?;
-        self.connect(selected).await
+        finish(result, cleanup)
     }
 
     async fn request(

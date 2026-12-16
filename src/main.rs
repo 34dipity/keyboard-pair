@@ -106,7 +106,7 @@ async fn pair(name: &str) -> Result<(), Error> {
     }
     let keyboard = inventory.find(name)?.ok_or(BluetoothError::Missing)?;
     if keyboard.link != Link::Available {
-        return print_keyboards(&[client.connect(keyboard).await?]);
+        return print_keyboards(&[client.pair(keyboard, |_| {}, interrupted()).await?]);
     }
     if !io::stderr().is_terminal() {
         return Err(Error::NoTerminal);
@@ -138,9 +138,14 @@ async fn pair(name: &str) -> Result<(), Error> {
             let _ = cancel.send(());
         }
     };
+    let write_error = async {
+        if failed.await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
     let cancel = async {
         select_biased! {
-            _ = failed.fuse() => (),
+            () = write_error.fuse() => (),
             () = interrupted().fuse() => (),
         }
     };
