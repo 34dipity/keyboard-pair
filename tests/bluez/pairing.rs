@@ -8,6 +8,25 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn already_canceled_operations_never_touch_the_agent_or_device() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let outcome = glib::future_with_timeout(
+            Duration::from_secs(1),
+            client.pair(&keyboard, |_| {}, std::future::ready(())),
+        )
+        .await;
+        assert!(matches!(
+            outcome,
+            Ok(Err(keyboard_pair::bluez::Error::Cancelled))
+        ));
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
 fn release_hides_the_code_and_skips_duplicate_unregistration() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
