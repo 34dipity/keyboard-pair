@@ -300,6 +300,27 @@ fn descendants(outer: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
 }
 
 #[gtk::test]
+fn keyboard_actions_expose_their_full_accessible_labels() {
+    let view = View::new();
+    view.render(
+        &[keyboard(1, Link::Available), keyboard(2, Link::Saved)],
+        |_| {},
+    );
+    view.window.present();
+    for (_, button) in view.actions.borrow().iter() {
+        assert!(gtk::test_accessible_has_property(
+            button,
+            gtk::AccessibleProperty::Label
+        ));
+        assert!(
+            !gtk::test_accessible_has_relation(button, gtk::AccessibleRelation::LabelledBy),
+            "The short button caption masks the keyboard name"
+        );
+    }
+    view.window.destroy();
+}
+
+#[gtk::test]
 fn render_the_identity_and_one_valid_action_per_eligible_device() {
     use std::{cell::RefCell, rc::Rc};
     let view = View::new();
