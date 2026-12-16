@@ -1,6 +1,7 @@
 app := "local.keyboardpair.KeyboardPairing"
 bin := env("HOME") / ".local/bin"
 data := env("XDG_DATA_HOME", env("HOME") / ".local/share")
+xtask := "tools/xtask/Cargo.toml"
 
 default:
     @just --list
@@ -10,16 +11,21 @@ check: _lint test audit
 _lint:
     just --unstable --fmt --check
     cargo fmt --check
+    cargo fmt --manifest-path {{ xtask }} --check
     cargo check --locked --all-targets
+    cargo check --manifest-path {{ xtask }} --locked --all-targets
     cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --manifest-path {{ xtask }} --locked --all-targets -- -D warnings
     mise x -- cargo-machete
 
 test:
+    cargo test --manifest-path {{ xtask }} --locked
     dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory cargo test --locked
 
 audit:
     gitleaks git --redact --no-banner
     cargo audit --db target/advisory-db
+    cargo audit --db target/advisory-db --no-fetch --file tools/xtask/Cargo.lock
 
 _mutation-image:
     mkdir -p target/tool-downloads
