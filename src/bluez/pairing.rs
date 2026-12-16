@@ -103,7 +103,12 @@ impl Bluez {
         display: impl Fn(Option<Passkey>) + 'static,
         cancel: impl Future<Output = ()>,
     ) -> Result<Keyboard, Error> {
-        let current = self.refresh(selected).await?;
+        let cancel = cancel.fuse();
+        pin_mut!(cancel);
+        let current = select_biased! {
+            () = cancel => return Err(Error::Cancelled),
+            reply = self.refresh(selected).fuse() => reply?,
+        };
         if current.link != Link::Available || selected.link != Link::Available {
             return self.connect(&current).await;
         }
