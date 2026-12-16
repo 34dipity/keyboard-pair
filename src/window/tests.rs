@@ -1,6 +1,75 @@
 use super::View;
 use gtk::prelude::*;
 
+fn monochrome(styles: &str) -> bool {
+    styles
+        .split('}')
+        .filter(|part| !part.trim().is_empty())
+        .all(|rule| {
+            let Some((_, body)) = rule.split_once('{') else {
+                return false;
+            };
+            body.split(';')
+                .filter(|s| !s.trim().is_empty())
+                .all(|declaration| {
+                    let Some((key, value)) = declaration.trim().split_once(':') else {
+                        return false;
+                    };
+                    match (key.trim(), value.trim()) {
+                        (
+                            "color" | "background-color" | "border-color" | "outline-color",
+                            "black" | "white",
+                        )
+                        | (
+                            "background-image" | "box-shadow" | "text-shadow" | "transition",
+                            "none",
+                        )
+                        | ("opacity", "1")
+                        | (
+                            "font-size"
+                            | "font-family"
+                            | "font-weight"
+                            | "letter-spacing"
+                            | "border-width"
+                            | "border-radius"
+                            | "border-style"
+                            | "padding"
+                            | "margin"
+                            | "min-width"
+                            | "min-height"
+                            | "outline-style"
+                            | "outline-offset"
+                            | "outline-width"
+                            | "text-decoration-line",
+                            _,
+                        ) => true,
+                        _ => false,
+                    }
+                })
+        })
+}
+
+#[test]
+fn restrict_styles_to_solid_black_and_white() {
+    assert!(monochrome(
+        "label { color: white; background-color: black; }"
+    ));
+    for bad in [
+        "color: gray",
+        "background-color: rgba(0,0,0,.1)",
+        "color: red",
+        "border-color: #444",
+        "background-image: linear-gradient(black,white)",
+        "opacity: 0.5",
+        "box-shadow: 1px 0 black",
+        "filter: blur(2px)",
+        "mix-blend-mode: screen",
+    ] {
+        assert!(!monochrome(&format!("button:focus {{ {bad}; }}")));
+    }
+    assert!(monochrome(include_str!("../../data/pairing.css")));
+}
+
 use super::prompt::Prompt;
 use crate::passkey::Passkey;
 
