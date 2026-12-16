@@ -5,6 +5,43 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn failed_scan_waits_for_a_retry_before_showing_saved_devices() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    inventory(&service, || devices(true, true));
+    let failed = Rc::new(std::cell::Cell::new(false));
+    let attempted = failed.clone();
+    support::serve(
+        &service,
+        support::ADAPTER,
+        "org.bluez.Adapter1",
+        "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+        move |method, _, reply| {
+            if method == "StartDiscovery" && !attempted.replace(true) {
+                reply.return_dbus_error("org.bluez.Error.NotReady", "internal diagnostics");
+            } else {
+                reply.return_value(None);
+            }
+        },
+    );
+    let window = open(&bus);
+    wait_for(|| label(&window, "Connected")).await;
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| failed.get() && !label(&window, "Scanning")).await;
+    assert!(
+        !label(&window, "Connected"),
+        "passive refresh erased the failure"
+    );
+    assert!(label(&window, "Try again"));
+    assert!(!label(&window, "internal diagnostics"));
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Connected") && label(&window, "Scanning")).await;
+    assert!(!label(&window, "Try again"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn idle_status_tracks_a_saved_keyboard_without_discovery() {
     let bus = Bus::start();
     let service = bus.bluez();
