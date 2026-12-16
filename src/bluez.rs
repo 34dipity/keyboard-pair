@@ -124,6 +124,11 @@ fn finish<T>(result: Result<T, Error>, cleanup: Result<(), Error>) -> Result<T, 
 }
 
 impl Bluez {
+    pub(crate) async fn service_lost(&self) {
+        use gio::prelude::CancellableExtManual;
+        self.lost.future().await;
+    }
+
     async fn refresh(&self, selected: &Keyboard) -> Result<Keyboard, Error> {
         self.inventory()
             .await?

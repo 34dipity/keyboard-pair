@@ -21,6 +21,17 @@ enum Action {
 type Sender = mpsc::UnboundedSender<Action>;
 type Actions = mpsc::UnboundedReceiver<Action>;
 
+async fn next_action(client: Option<&Bluez>, actions: &mut Actions) -> Result<Action, Error> {
+    let next = async { actions.next().await.unwrap_or(Action::Close) };
+    let Some(client) = client else {
+        return Ok(next.await);
+    };
+    select_biased! {
+        () = client.service_lost().fuse() => Err(Error::ServiceLost),
+        action = next.fuse() => Ok(action),
+    }
+}
+
 pub fn open(
     app: Option<&gtk::Application>,
     connect: impl AsyncFn() -> Result<Bluez, Error> + 'static,
@@ -64,38 +75,56 @@ pub fn open(
     view.message("Looking for saved keyboards…");
     window.present();
     glib::spawn_future_local(async move {
-        let load = async { connect().await?.inventory().await };
-        match gio::CancellableFuture::new(load, closing.clone()).await {
-            Ok(Ok(inventory)) => view.populate(inventory, &send),
-            Ok(Err(error)) => view.message(&error.to_string()),
+        let load = async {
+            let client = connect().await?;
+            view.populate(client.inventory().await?, &send);
+            Ok(client)
+        };
+        let mut current = match gio::CancellableFuture::new(load, closing.clone()).await {
+            Ok(Ok(client)) => Some(client),
+            Ok(Err(error)) => {
+                view.unavailable(&error);
+                None
+            }
             Err(_) => {
                 view.window.destroy();
                 return;
             }
-        }
+        };
         let mut pending = None;
         loop {
             let action = match pending.take() {
                 Some(action) => action,
-                None => actions.next().await.unwrap_or(Action::Close),
+                None => match next_action(current.as_ref(), &mut actions).await {
+                    Ok(action) => action,
+                    Err(error) => {
+                        view.unavailable(&error);
+                        current = None;
+                        continue;
+                    }
+                },
             };
             let task = match action {
                 Action::Close => break,
                 Action::Cancel => continue,
                 Action::Start(task) => task,
             };
-            let client = match gio::CancellableFuture::new(connect(), closing.clone()).await {
-                Err(_) => break,
-                Ok(Ok(client)) => client,
-                Ok(Err(error)) => {
-                    view.unavailable(&error);
-                    continue;
-                }
-            };
             match task {
-                Task::Scan => pending = view.discover(&client, &send, &mut actions).await,
+                Task::Scan => match gio::CancellableFuture::new(connect(), closing.clone()).await {
+                    Err(_) => break,
+                    Ok(Ok(client)) => {
+                        pending = view.discover(&client, &send, &mut actions).await;
+                        current = Some(client);
+                    }
+                    Ok(Err(error)) => {
+                        view.unavailable(&error);
+                        current = None;
+                    }
+                },
                 Task::Select(keyboard) => {
-                    if !view.select(&client, &keyboard, &send, &mut actions).await {
+                    if let Some(client) = &current
+                        && !view.select(client, &keyboard, &send, &mut actions).await
+                    {
                         break;
                     }
                 }
