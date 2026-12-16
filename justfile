@@ -10,6 +10,12 @@ install: _build (_install "target/release/keyboard-pair" bin data)
 _build:
     cargo build --release --locked
 
+_launch:
+    gtk-launch {{ app }}
+    gdbus wait --session --timeout=5 {{ app }}
+    timeout 6s xdotool search --onlyvisible --sync --name '^Keyboard Pairing$' getwindowname windowfocus --sync
+    xdotool key ctrl+w
+
 _install source bin_path data_path:
     install -Dm755 -- {{ quote(source) }} {{ quote(bin_path / "keyboard-pair") }}
     install -Dm644 -- data/{{ app }}.svg {{ quote(data_path / "icons/hicolor/scalable/apps" / app + ".svg") }}
