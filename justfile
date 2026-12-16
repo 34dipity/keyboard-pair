@@ -5,6 +5,22 @@ data := env("XDG_DATA_HOME", env("HOME") / ".local/share")
 default:
     @just --list
 
+check: _lint test audit
+
+_lint:
+    just --unstable --fmt --check
+    cargo fmt --check
+    cargo check --locked --all-targets
+    cargo clippy --locked --all-targets -- -D warnings
+    mise x -- cargo-machete
+
+test:
+    dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory cargo test --locked
+
+audit:
+    gitleaks git --redact --no-banner
+    cargo audit --db target/advisory-db
+
 install: _build (_install "target/release/keyboard-pair" bin data)
 
 _build:
