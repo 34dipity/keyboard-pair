@@ -57,11 +57,7 @@ impl Inventory {
             let low = parts.next().ok_or(InvalidSnapshot)?;
             let high = parts.next().ok_or(InvalidSnapshot)?;
             let id = format!("{adapter}/{high}{low}");
-            let name = props
-                .get("Name")
-                .and_then(Variant::str)
-                .unwrap_or("Keyboard")
-                .to_owned();
+            let name = label(props.get("Name").and_then(Variant::str).unwrap_or_default());
             let flag = |key: &str| {
                 props
                     .get(key)
@@ -82,6 +78,19 @@ impl Inventory {
         }
         keyboards.sort_by_cached_key(|k| (k.realforce_slot().is_none(), k.name.to_lowercase()));
         Ok(Self { keyboards })
+    }
+}
+
+fn label(name: &str) -> String {
+    let parts: Vec<_> = name
+        .split(|c: char| c.is_whitespace() || c.is_control() || matches!(c,
+            '\u{061c}' | '\u{200e}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+        .filter(|part| !part.is_empty())
+        .collect();
+    if parts.is_empty() {
+        "Keyboard".into()
+    } else {
+        parts.join(" ")
     }
 }
 
