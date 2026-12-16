@@ -70,6 +70,27 @@ fn method(interface: Node<'_, '_>, name: &str, expected: &[(&str, &str)]) -> Res
     Ok(())
 }
 
+fn property(interface: Node<'_, '_>, name: &str, expected: &str) -> Result<()> {
+    let property = member(interface, "property", name)?;
+    if property.attribute("type") != Some(expected)
+        || !matches!(property.attribute("access"), Some("read" | "readwrite"))
+    {
+        return Err(format!("Expected readable {name} of type {expected}").into());
+    }
+    Ok(())
+}
+
+fn children<'a>(doc: &'a Document<'_>, prefix: &str) -> Vec<&'a str> {
+    doc.root_element()
+        .children()
+        .filter(|n| n.has_tag_name("node"))
+        .filter_map(|n| n.attribute("name"))
+        .filter(|name| {
+            name.starts_with(prefix) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+        .collect()
+}
+
 pub(super) fn check() -> Result<u8> {
     let root = inspect("/")?;
     let doc = parse(&root)?;
@@ -85,6 +106,18 @@ pub(super) fn check() -> Result<u8> {
     let agent = member(doc.root_element(), "interface", "org.bluez.AgentManager1")?;
     method(agent, "RegisterAgent", &[("in", "o"), ("in", "s")])?;
     method(agent, "UnregisterAgent", &[("in", "o")])?;
-    println!("Checked ObjectManager and AgentManager1.");
+    let radios = children(&doc, "hci");
+    if radios.is_empty() {
+        return Err("No Bluetooth adapter available for inspection".into());
+    }
+    for radio in radios {
+        let adapter = inspect(&format!("/org/bluez/{radio}"))?;
+        let doc = parse(&adapter)?;
+        let control = member(doc.root_element(), "interface", "org.bluez.Adapter1")?;
+        method(control, "StartDiscovery", &[])?;
+        method(control, "StopDiscovery", &[])?;
+        property(control, "Powered", "b")?;
+    }
+    println!("Checked ObjectManager, AgentManager1, and Adapter1.");
     Ok(0)
 }
