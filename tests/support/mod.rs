@@ -24,7 +24,7 @@ impl Bus {
             .env_remove("WAYLAND_DISPLAY")
             .args([
                 "-qefc",
-                r#"exec "$KEYBOARD_PAIR" pair "$KEYBOARD_NAME""#,
+                r#"exec timeout --kill-after=1s 6s "$KEYBOARD_PAIR" pair "$KEYBOARD_NAME""#,
                 "/dev/null",
             ]);
         command
