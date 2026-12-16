@@ -76,6 +76,56 @@ esac
 }
 
 #[test]
+fn check_bluez_verifies_optional_hints_and_battery_if_present() {
+    let device = |xml: &str| inspect(ROOT, MANAGER, ADAPTER, xml);
+    let partial = device(DEVICE);
+    assert!(partial.status.success());
+    assert!(
+        !String::from_utf8(partial.stdout)
+            .unwrap()
+            .contains("Battery1")
+    );
+    for (hint, ty) in [
+        ("Name", "s"),
+        ("Icon", "s"),
+        ("Class", "u"),
+        ("Appearance", "q"),
+    ] {
+        let with = |ty: &str| {
+            DEVICE.replace(
+                "</interface>",
+                &format!(r#"<property name="{hint}" type="{ty}" access="read"/></interface>"#),
+            )
+        };
+        assert!(device(&with(ty)).status.success(), "{hint}");
+        assert!(
+            !device(&with("y")).status.success(),
+            "accepted incorrect {hint} type"
+        );
+    }
+    let battery = DEVICE.replace(
+        "</node>",
+        r#"<interface name="org.bluez.Battery1">
+        <property name="Percentage" type="y" access="read"/></interface></node>"#,
+    );
+    let out = device(&battery);
+    assert!(out.status.success(), "{out:?}");
+    assert!(String::from_utf8(out.stdout).unwrap().contains("Battery1"));
+    for invalid in [
+        battery.replace("Percentage", "Charge"),
+        battery.replace("type=\"y\"", "type=\"q\""),
+    ] {
+        let result = device(&invalid);
+        assert!(!result.status.success());
+        assert!(
+            String::from_utf8(result.stderr)
+                .unwrap()
+                .contains("Percentage")
+        );
+    }
+}
+
+#[test]
 fn check_bluez_requires_the_device_methods_and_link_properties() {
     let device = |xml: &str| inspect(ROOT, MANAGER, ADAPTER, xml);
     let out = device(DEVICE);
