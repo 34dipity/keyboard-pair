@@ -13,7 +13,7 @@ fn baseline() -> Value {
 
 fn caught(name: &str) -> Value {
     let mut row = baseline();
-    row["scenario"] = json!({"Mutant":{"name":name}});
+    row["scenario"] = json!({"Mutant":{"name":name,"package":"keyboard-pair"}});
     row["summary"] = json!("CaughtMutant");
     row["phase_results"][1]["process_status"] = json!({"Failure":101});
     row
@@ -21,17 +21,34 @@ fn caught(name: &str) -> Value {
 
 fn unviable(name: &str) -> Value {
     json!({
-        "scenario":{"Mutant":{"name":name}}, "summary":"Unviable",
+        "scenario":{"Mutant":{"name":name,"package":"keyboard-pair"}}, "summary":"Unviable",
         "phase_results":[{"phase":"Build","process_status":{"Failure":101}}]
     })
 }
 
 fn inventory(names: &[&str]) -> String {
-    Value::Array(names.iter().map(|name| json!({"name":name})).collect()).to_string()
+    Value::Array(
+        names
+            .iter()
+            .map(|name| json!({"name":name,"package":"keyboard-pair"}))
+            .collect(),
+    )
+    .to_string()
 }
 
 fn report(entries: &[Value]) -> String {
     json!({"outcomes":entries}).to_string()
+}
+
+#[test]
+fn stay_with_the_package_named_in_the_inventory() {
+    let mut run = Campaign::from_list(&inventory(&["a"])).unwrap();
+    let mut wrong = caught("a");
+    wrong["scenario"]["Mutant"]["package"] = json!("xtask");
+    assert!(
+        run.record(&report(&[baseline(), wrong]), 0).is_err(),
+        "accepted another package"
+    );
 }
 
 #[test]
