@@ -267,6 +267,26 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn call_failures_describe_the_user_action_without_remote_details() {
+        for (method, hint) in [
+            ("StartDiscovery", "start scanning"),
+            ("GetManagedObjects", "read the keyboard list"),
+            ("RegisterAgent", "prepare the pairing code"),
+            ("UnregisterAgent", "stop receiving pairing codes"),
+            ("CancelPairing", "cancel pairing"),
+            ("Pair", "Pairing failed"),
+            ("Connect", "Connection failed"),
+            ("UnknownOperation", "Bluetooth request failed"),
+        ] {
+            let source = glib::Error::new(gio::IOErrorEnum::Failed, "123456");
+            let message = Error::call(method, source).to_string();
+            assert!(message.contains(hint), "{method}: {message}");
+            assert!(message.contains("Try again"), "{method}: {message}");
+            assert!(!message.contains("123456"));
+        }
+    }
+
+    #[test]
     fn adapter_readiness_uses_the_current_snapshot() {
         let mut radios = BTreeMap::new();
         let empty = (radios.clone(),).to_variant();
