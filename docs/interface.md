@@ -24,6 +24,8 @@ Include the action, keyboard name, and short identifier in the name that the scr
 [GTK 4.14.5](https://github.com/GNOME/gtk/blob/4.14.5/gtk/gtkbutton.c#L792-L807) links the button to its visible caption.
 The link [takes precedence](https://github.com/GNOME/gtk/blob/4.14.5/gtk/gtkatcontext.c#L1197-L1230) over the `Label` property.
 [Reset the link](https://docs.gtk.org/gtk4/method.Accessible.reset_relation.html) so a screen reader can distinguish buttons with the same caption.
+The [window test](../tests/bluez/accessibility.rs) reads the [names of controls](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Accessible.html) on a private bus.
+It checks that Pair and Connect identify the keyboard.
 
 Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) and a mouse throughout pairing.
 Keep focus visible when the list changes.
