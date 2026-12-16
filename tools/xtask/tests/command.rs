@@ -32,6 +32,79 @@ impl Project {
     }
 }
 
+impl Project {
+    fn fixtures(&self, first_status: u8) {
+        use serde_json::json;
+        let id = format!("sha256:{}", "b".repeat(64));
+        self.write("target/mutation-image", &id);
+        let recipes = r#"
+_mutation-inventory image:
+    @test "{{image}}" = "IMAGE"
+    @head -1 inventory
+
+_mutation-slice image index count run:
+    @test "{{image}}" = "IMAGE"
+    @test "{{count}}" = "2"
+    @mkdir -p "target/mutation/results/{{run}}/{{index}}-{{count}}/mutants.out"
+    @cp "shard-{{index}}" "target/mutation/results/{{run}}/{{index}}-{{count}}/mutants.out/outcomes.json"
+    @exit {{ if index == "0" { "STATUS" } else { "0" } }}
+"#;
+        self.write(
+            "justfile",
+            &recipes
+                .replace("IMAGE", &id)
+                .replace("STATUS", &first_status.to_string()),
+        );
+        let inventory: Vec<_> = (0..13)
+            .map(|n| json!({"name":format!("candidate-{n}")}))
+            .collect();
+        self.write("inventory", &json!(inventory).to_string());
+        for (index, items) in inventory.chunks(7).enumerate() {
+            let mut outcomes = vec![json!({
+                "scenario":"Baseline","summary":"Success",
+                "phase_results":[{"phase":"Build","process_status":"Success"},{"phase":"Test","process_status":"Success"}]
+            })];
+            for item in items {
+                let mut row = outcomes[0].clone();
+                row["scenario"] = json!({"Mutant":item});
+                if first_status == 2 && index == 0 {
+                    row["summary"] = json!("MissedMutant");
+                } else {
+                    row["summary"] = json!("CaughtMutant");
+                    row["phase_results"][1]["process_status"] = json!({"Failure":101});
+                }
+                outcomes.push(row);
+            }
+            self.write(
+                &format!("shard-{index}"),
+                &json!({"outcomes":outcomes}).to_string(),
+            );
+        }
+    }
+}
+
+#[test]
+fn run_every_shard_once_in_a_fresh_directory_and_propagate_failures() {
+    let project = Project::new();
+    for (status, summary) in [(0, "13 caught"), (2, "7 missed")] {
+        project.fixtures(status);
+        let result = project.run(&["mutations"]);
+        assert_eq!(result.status.code(), Some(status.into()), "{result:?}");
+        assert!(String::from_utf8(result.stdout).unwrap().contains(summary));
+    }
+    let runs = project.0.join("target/mutation/results");
+    assert_eq!(fs::read_dir(&runs).unwrap().count(), 2);
+    for dir in fs::read_dir(runs).unwrap() {
+        assert_eq!(fs::read_dir(dir.unwrap().path()).unwrap().count(), 2);
+    }
+    for status in [4, 124] {
+        project.fixtures(status);
+        let result = project.run(&["mutations"]);
+        assert_eq!(result.status.code(), Some(status.into()), "{result:?}");
+        assert!(!result.status.success());
+    }
+}
+
 impl Drop for Project {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
