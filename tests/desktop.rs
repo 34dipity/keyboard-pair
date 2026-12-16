@@ -2,6 +2,20 @@ use gio::glib;
 use keyboard_pair::window::APP_ID;
 
 #[test]
+fn the_icon_scales_from_a_small_menu_to_the_launcher() {
+    for size in [16, 32, 64, 128] {
+        let path = format!("data/{APP_ID}.svg");
+        let icon = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(path, size, size, true)
+            .expect("missing or invalid icon");
+        assert_eq!((icon.width(), icon.height()), (size, size));
+        assert!(icon.has_alpha());
+        let pixels = icon.read_pixel_bytes();
+        assert!(pixels.chunks_exact(4).any(|p| p[3] == 0));
+        assert!(pixels.chunks_exact(4).any(|p| p[3] == 255));
+    }
+}
+
+#[test]
 fn desktop_entry_opens_the_window_without_a_terminal() {
     let entry = glib::KeyFile::new();
     let group = "Desktop Entry";
