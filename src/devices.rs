@@ -37,6 +37,10 @@ impl Keyboard {
 #[error("Bluetooth returned incomplete device information.")]
 pub struct InvalidSnapshot;
 
+#[derive(Debug, thiserror::Error)]
+#[error("Several keyboards match. Select a device in the app or use its unique ID.")]
+pub struct Ambiguous;
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct Inventory {
     pub keyboards: Vec<Keyboard>,
@@ -45,6 +49,18 @@ pub struct Inventory {
 }
 
 impl Inventory {
+    pub fn find(&self, query: &str) -> Result<Option<&Keyboard>, Ambiguous> {
+        let mut matches = self
+            .keyboards
+            .iter()
+            .filter(|k| k.id.eq_ignore_ascii_case(query) || k.name.eq_ignore_ascii_case(query));
+        let first = matches.next();
+        if matches.next().is_some() {
+            return Err(Ambiguous);
+        }
+        Ok(first)
+    }
+
     pub fn decode(reply: &Variant) -> Result<Self, InvalidSnapshot> {
         let (objects,) = reply.get::<(Objects,)>().ok_or(InvalidSnapshot)?;
         let mut keyboards = Vec::new();
