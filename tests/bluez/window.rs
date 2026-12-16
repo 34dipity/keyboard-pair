@@ -1,0 +1,88 @@
+use crate::support::{self, Bus, devices, inventory};
+use gio::glib;
+use gtk::prelude::*;
+use keyboard_pair::{bluez::Bluez, window};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+
+fn widgets(root: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
+    let mut next = root.first_child();
+    let mut result = Vec::new();
+    while let Some(node) = next {
+        next = node.next_sibling();
+        if node.is_visible() && node.is_child_visible() {
+            result.push(node.clone());
+            result.extend(widgets(&node));
+        }
+    }
+    result
+}
+
+fn label(window: &gtk::Window, word: &str) -> bool {
+    widgets(window)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .any(|l| l.text().contains(word))
+}
+
+fn button(window: &gtk::Window, action: &str) -> gtk::Button {
+    widgets(window)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Button>().ok())
+        .find(|b| b.label().is_some_and(|s| s.replace('_', "") == action))
+        .unwrap_or_else(|| panic!("Missing {action}"))
+}
+
+async fn wait_for(condition: impl Fn() -> bool) {
+    glib::future_with_timeout(Duration::from_secs(4), async {
+        while !condition() {
+            glib::timeout_future(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("Window did not reach the expected state");
+}
+
+fn open(bus: &Bus) -> gtk::Window {
+    let connection = bus.connection();
+    window::open(None, async move || Bluez::on(connection.clone()).await)
+}
+
+#[gtk::test]
+async fn scan_lists_keyboards_and_close_stops_discovery() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let trace = log.clone();
+    support::serve(
+        &service,
+        support::ADAPTER,
+        "org.bluez.Adapter1",
+        "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+        move |name, _, request| {
+            trace.borrow_mut().push(name.to_owned());
+            request.return_value(None);
+        },
+    );
+    inventory(&service, || devices(true, true));
+    let window = open(&bus);
+    wait_for(|| label(&window, "REALFORCE_1")).await;
+    assert!(label(&window, "Connected"));
+    assert!(log.borrow().is_empty());
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Scanning") && log.borrow().len() == 1).await;
+    button(&window, "Stop").emit_clicked();
+    wait_for(|| log.borrow().len() == 2 && !label(&window, "Scanning")).await;
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| log.borrow().len() == 3).await;
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+    assert_eq!(
+        *log.borrow(),
+        [
+            "StartDiscovery",
+            "StopDiscovery",
+            "StartDiscovery",
+            "StopDiscovery"
+        ]
+    );
+}

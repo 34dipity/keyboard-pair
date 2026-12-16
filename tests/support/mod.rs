@@ -39,7 +39,7 @@ impl Bus {
         command
     }
 
-    fn start() -> Self {
+    pub fn start() -> Self {
         let mut daemon = Command::new("dbus-daemon")
             .args(["--session", "--nofork", "--print-address=1"])
             .stdout(Stdio::piped())
