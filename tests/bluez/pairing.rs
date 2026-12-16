@@ -8,6 +8,31 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn legacy_terminal_hides_the_progress_count_for_a_pin() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let mut command = bus.terminal("realforce_1");
+        let app = gio::spawn_blocking(move || command.output().unwrap());
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            let args = (ObjectPath::try_from(DEVICE).unwrap(), "023400").to_variant();
+            agent
+                .call(&radio.service, "DisplayPinCode", args)
+                .await
+                .unwrap();
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(app, exchange);
+        let result = result.unwrap();
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(result.status.success() && text.contains("023400"));
+        assert!(!text.contains("0/6"), "no progress report");
+    });
+}
+
+#[test]
 fn timeout_stops_the_pairing_attempt_before_unregistering() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
