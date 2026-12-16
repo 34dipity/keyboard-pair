@@ -22,7 +22,7 @@ async fn status() -> Result<(), Error> {
             "{}    {}    {}",
             keyboard.name,
             keyboard.id,
-            keyboard.link.label()
+            keyboard.summary()
         );
     }
     Ok(())

@@ -33,6 +33,14 @@ pub struct Keyboard {
 }
 
 impl Keyboard {
+    pub fn summary(&self) -> String {
+        let status = self.link.label();
+        match self.battery {
+            Some(value) => format!("{status}    {value}% battery"),
+            None => status.into(),
+        }
+    }
+
     pub fn realforce_slot(&self) -> Option<u8> {
         match self.name.to_ascii_uppercase().strip_prefix("REALFORCE_")? {
             "1" => Some(1),
