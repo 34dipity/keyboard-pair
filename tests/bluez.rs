@@ -170,6 +170,12 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
 
 #[test]
 fn interrupt_stops_only_the_active_scan() {
+    for args in [&["scan"][..], &["scan", "3"]] {
+        check_scan_interrupt(args);
+    }
+}
+
+fn check_scan_interrupt(args: &[&str]) {
     use futures::{FutureExt, pin_mut, select_biased};
     use std::cell::RefCell;
     use std::process::{Command, Stdio};
@@ -196,7 +202,7 @@ fn interrupt_stops_only_the_active_scan() {
         inventory(&service, || devices(false, false));
         let child = bus
             .command()
-            .args(["scan", "3"])
+            .args(args)
             .stderr(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -211,7 +217,7 @@ fn interrupt_stops_only_the_active_scan() {
         let signal = Command::new("kill").args(["-INT", &pid]).status().unwrap();
         assert!(signal.success());
         let output = exit.await.unwrap();
-        assert_eq!(&history.borrow()[1..], ["StopDiscovery"]);
+        assert_eq!(*history.borrow(), ["StartDiscovery", "StopDiscovery"]);
         assert_eq!(output.status.code(), Some(130));
         assert!(output.stdout.is_empty());
     });
