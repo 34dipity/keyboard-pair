@@ -3,7 +3,9 @@ mod session;
 pub use session::open;
 
 use crate::devices::{Keyboard, Link};
+use gio::glib::variant::ObjectPath;
 use gtk::{Orientation, prelude::*};
+use std::cell::RefCell;
 
 pub const APP_ID: &str = "local.keyboardpair.KeyboardPairing";
 
@@ -28,6 +30,7 @@ struct View {
     scan: gtk::Button,
     status: gtk::Label,
     list: gtk::ListBox,
+    actions: RefCell<Vec<(ObjectPath, gtk::Button)>>,
     guide: gtk::Label,
 }
 
@@ -62,6 +65,7 @@ impl View {
             title: heading("Bluetooth Keyboards"),
             scan: gtk::Button::with_mnemonic("_Scan"),
             status: text(""),
+            actions: RefCell::default(),
             list: gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
                 .build(),
@@ -112,6 +116,12 @@ impl View {
     }
 
     fn render(&self, keyboards: &[Keyboard], select: impl Fn(Keyboard) + Clone + 'static) {
+        let focused = self
+            .actions
+            .take()
+            .into_iter()
+            .find_map(|(path, button)| button.is_focus().then_some(path));
+        let mut actions = Vec::new();
         self.list.remove_all();
         self.list.set_visible(!keyboards.is_empty());
         self.message(if keyboards.is_empty() {
@@ -147,10 +157,19 @@ impl View {
                 let chosen = keyboard.clone();
                 button.connect_clicked(move |_| select(chosen.clone()));
                 line.append(&button);
+                actions.push((keyboard.path.clone(), button));
             }
             row.set_child(Some(&line));
             self.list.append(&row);
         }
+        if let Some(path) = focused {
+            let target = actions
+                .iter()
+                .find(|(p, _)| *p == path)
+                .map_or(&self.scan, |(_, button)| button);
+            target.grab_focus();
+        }
+        self.actions.replace(actions);
     }
 }
 
