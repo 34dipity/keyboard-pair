@@ -5,6 +5,21 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn close_during_load_does_not_wait_for_bluetooth() {
+    let started = Rc::new(std::cell::Cell::new(false));
+    let waiting = started.clone();
+    let window = window::open(None, async move || {
+        waiting.set(true);
+        std::future::pending().await
+    });
+    wait_for(|| started.get()).await;
+    window.close();
+    let closed =
+        glib::future_with_timeout(Duration::from_secs(1), wait_for(|| !window.is_visible())).await;
+    assert!(closed.is_ok(), "Close blocked while loading Bluetooth");
+}
+
+#[gtk::test]
 async fn stop_failure_preserves_the_error_and_requires_a_new_selection() {
     let bus = Bus::start();
     let service = bus.bluez();
