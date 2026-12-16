@@ -8,6 +8,26 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn saved_after_selection_never_calls_pair_again() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        radio.paired.set(true);
+        let device = client
+            .pair(
+                &keyboard,
+                |_| panic!("No code expected"),
+                std::future::pending(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(device.link, Link::Connected);
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
 fn cancel_pending_request_hides_the_code_before_cleanup() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
