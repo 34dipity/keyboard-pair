@@ -88,6 +88,7 @@ The dependency audit needs network access.
 ## Test pairing without a physical keyboard
 
 Run `mise x -- just test` to check pairing on a private D-Bus session and a virtual display.
+Install the DejaVu Sans font for the layout checks.
 The tests need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `timeout`, `xauth`, `xdotool`, and `xvfb-run`.
 The [test service](../tests/bluez/pairing.rs) sends sample codes to the app and checks that the app removes its agent.
 The [window tests](../tests/bluez/window.rs) check that the digits stay visible during entry and disappear on cancellation.
@@ -100,5 +101,5 @@ You can keep the existing pairing throughout the check.
 Read the [interface guide](interface.md) and [Bluetooth behavior](bluetooth.md) for the public specifications and the tests that exercise them.
 The design records explain [where the code appears](adr/display-passkeys-in-the-pairing-client.md) and [what happens when BlueZ restarts](adr/end-pairing-when-bluez-restarts.md).
 
-Run `mise x -- just mutations` to test the full set of mutations in the app.
+Run `mise x -- just mutations` to test mutations in the app and its test runner.
 See [mutation testing](mutation-testing.md) for prerequisites, resource limits, and results.
