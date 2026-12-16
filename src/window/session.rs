@@ -144,7 +144,7 @@ impl View {
         }
         match client.inventory().await {
             Ok(state) => self.populate(state, send),
-            Err(error) => self.message(&error.to_string()),
+            Err(error) => self.unavailable(&error),
         }
         self.window.set_child(Some(&self.browse));
         self.scan.grab_focus();
@@ -152,6 +152,11 @@ impl View {
             self.message(&error.to_string());
         }
         true
+    }
+
+    fn unavailable(&self, error: &Error) {
+        self.render(&[], |_| {});
+        self.message(&error.to_string());
     }
 
     fn populate(&self, inventory: Inventory, send: &Sender) {
