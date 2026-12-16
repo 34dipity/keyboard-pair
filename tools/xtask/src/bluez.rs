@@ -41,12 +41,14 @@ fn parse(xml: &str) -> Result<Document<'_>> {
 }
 
 fn member<'a, 'i>(parent: Node<'a, 'i>, kind: &str, name: &str) -> Result<Node<'a, 'i>> {
+    optional(parent, kind, name)?.ok_or_else(|| format!("Missing {kind} {name}").into())
+}
+
+fn optional<'a, 'i>(parent: Node<'a, 'i>, kind: &str, name: &str) -> Result<Option<Node<'a, 'i>>> {
     let mut entries = parent
         .children()
         .filter(|n| n.has_tag_name(kind) && n.attribute("name") == Some(name));
-    let first = entries
-        .next()
-        .ok_or_else(|| format!("Missing {kind} {name}"))?;
+    let first = entries.next();
     if entries.next().is_some() {
         return Err(format!("Duplicate {kind} {name}").into());
     }
@@ -72,6 +74,10 @@ fn method(interface: Node<'_, '_>, name: &str, expected: &[(&str, &str)]) -> Res
 
 fn property(interface: Node<'_, '_>, name: &str, expected: &str) -> Result<()> {
     let property = member(interface, "property", name)?;
+    readable(property, name, expected)
+}
+
+fn readable(property: Node<'_, '_>, name: &str, expected: &str) -> Result<()> {
     if property.attribute("type") != Some(expected)
         || !matches!(property.attribute("access"), Some("read" | "readwrite"))
     {
@@ -91,7 +97,7 @@ fn children<'a>(doc: &'a Document<'_>, prefix: &str) -> Vec<&'a str> {
         .collect()
 }
 
-fn device(xml: &str) -> Result<()> {
+fn device(xml: &str) -> Result<bool> {
     let doc = parse(xml)?;
     let device = member(doc.root_element(), "interface", "org.bluez.Device1")?;
     for operation in ["Pair", "CancelPairing", "Connect"] {
@@ -101,7 +107,22 @@ fn device(xml: &str) -> Result<()> {
         property(device, name, "b")?;
     }
     property(device, "Adapter", "o")?;
-    property(device, "Alias", "s")
+    property(device, "Alias", "s")?;
+    for (name, ty) in [
+        ("Name", "s"),
+        ("Icon", "s"),
+        ("Class", "u"),
+        ("Appearance", "q"),
+    ] {
+        if let Some(hint) = optional(device, "property", name)? {
+            readable(hint, name, ty)?;
+        }
+    }
+    let Some(battery) = optional(doc.root_element(), "interface", "org.bluez.Battery1")? else {
+        return Ok(false);
+    };
+    property(battery, "Percentage", "y")?;
+    Ok(true)
 }
 
 pub(super) fn check() -> Result<u8> {
@@ -124,6 +145,7 @@ pub(super) fn check() -> Result<u8> {
         return Err("No Bluetooth adapter available for inspection".into());
     }
     let mut checked = false;
+    let mut battery = false;
     for radio in radios {
         let adapter = inspect(&format!("/org/bluez/{radio}"))?;
         let doc = parse(&adapter)?;
@@ -132,7 +154,9 @@ pub(super) fn check() -> Result<u8> {
         method(control, "StopDiscovery", &[])?;
         property(control, "Powered", "b")?;
         for child in children(&doc, "dev_") {
-            device(&inspect(&format!("/org/bluez/{radio}/{child}"))?)?;
+            if device(&inspect(&format!("/org/bluez/{radio}/{child}"))?)? {
+                battery = true;
+            }
             checked = true;
         }
     }
@@ -140,5 +164,8 @@ pub(super) fn check() -> Result<u8> {
         return Err("No Bluetooth device available for inspection".into());
     }
     println!("Checked ObjectManager, AgentManager1, Adapter1, and Device1.");
+    if battery {
+        println!("Checked Battery1.");
+    }
     Ok(0)
 }
