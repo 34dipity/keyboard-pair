@@ -134,6 +134,36 @@ impl Drop for Project {
 }
 
 #[test]
+fn audit_snapshot_checks_the_pinned_tree_and_propagates_each_failure() {
+    let project = Project::new();
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audit");
+    for (stage, exit) in [("", 0), ("read", 17), ("export", 18), ("audit", 19)] {
+        let result = Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("audit-snapshot")
+            .current_dir(&project.0)
+            .env("PATH", &fixtures)
+            .env("FAIL_STAGE", stage)
+            .output()
+            .unwrap();
+        assert_eq!(
+            result.status.code(),
+            Some(exit),
+            "snapshot stage {stage}: {result:?}"
+        );
+        if exit == 0 {
+            let stdout = String::from_utf8(result.stdout).unwrap();
+            assert!(
+                stdout
+                    .lines()
+                    .any(|line| line.len() == 40 && line.bytes().all(|b| b.is_ascii_hexdigit()))
+            );
+        }
+        let entries = fs::read_dir(project.0.join("target")).unwrap();
+        assert_eq!(entries.count(), 1, "left temporary files after {stage}");
+    }
+}
+
+#[test]
 fn help_and_usage_never_start_a_container() {
     let project = Project::new();
     for args in [&[][..], &["--help"], &["-h"]] {

@@ -1,0 +1,5 @@
+#!/bin/sh
+test "$1 $2 $3" = "audit --no-fetch --db" || exit 96
+read -r revision <"$4/revision" || exit 97
+printf '%s\n' "${revision}"
+test "${FAIL_STAGE?}" != audit || exit 19

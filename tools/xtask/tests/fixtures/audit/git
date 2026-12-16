@@ -1,0 +1,16 @@
+#!/bin/sh
+test "$1 $2 $3" = "--no-replace-objects -C target/advisory-db" || exit 91
+case "$4" in
+read-tree)
+	test "${#5}" = 40 || exit 92
+	test "${FAIL_STAGE?}" != read || exit 17
+	printf '%s\n' "$5" >"${GIT_INDEX_FILE?}"
+	;;
+checkout-index)
+	test "$5" = "--all" || exit 93
+	test "${FAIL_STAGE?}" != export || exit 18
+	read -r revision <"${GIT_INDEX_FILE?}" || exit 94
+	printf '%s\n' "${revision}" >"${6#--prefix=}revision"
+	;;
+*) exit 95 ;;
+esac
