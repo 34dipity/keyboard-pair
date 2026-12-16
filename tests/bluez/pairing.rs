@@ -1,11 +1,23 @@
 use crate::support::{self, Bus, DEVICE, devices_named, inventory, run};
-use futures::{StreamExt, channel::mpsc, join};
+use futures::{FutureExt, StreamExt, channel::mpsc, pin_mut, select_biased};
 use gio::glib::{self, Variant, prelude::*, variant::ObjectPath};
 use gio::{DBusCallFlags, DBusConnection, DBusMethodInvocation};
 use keyboard_pair::{bluez::Bluez, devices::Link, passkey::Passkey};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
+
+async fn run_pairing<T, U>(
+    client: impl Future<Output = T>,
+    exchange: impl Future<Output = U>,
+) -> (T, U) {
+    let client = client.fuse();
+    pin_mut!(client);
+    select_biased! {
+        done = exchange.fuse() => (client.await, done),
+        _ = client => panic!("Client returned before completing the expected D-Bus exchange"),
+    }
+}
 
 #[test]
 fn terminal_pairs_another_keyboard_by_name_without_slot_or_pin_progress_hints() {
@@ -24,7 +36,7 @@ fn terminal_pairs_another_keyboard_by_name_without_slot_or_pin_progress_hints() 
             pair.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(app, exchange);
+        let (result, ()) = run_pairing(app, exchange).await;
         let result = result.unwrap();
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(result.status.success() && text.contains("023400"));
@@ -47,10 +59,11 @@ fn timeout_stops_the_pairing_attempt_before_unregistering() {
                 radio.receive("CancelPairing").await.return_value(None);
                 radio.end(&agent).await;
             };
-            let (result, ()) = join!(
+            let (result, ()) = run_pairing(
                 client.pair(&keyboard, |_| {}, std::future::pending()),
-                exchange
-            );
+                exchange,
+            )
+            .await;
             assert!(
                 matches!(result, Err(keyboard_pair::bluez::Error::PairTimeout(_))),
                 "{kind}: {result:?}"
@@ -77,10 +90,11 @@ fn explain_pairing_failures_without_echoing_remote_details() {
                 pair.return_dbus_error(&format!("org.bluez.Error.{failure}"), "123456");
                 radio.end(&agent).await;
             };
-            let (result, ()) = join!(
+            let (result, ()) = run_pairing(
                 client.pair(&keyboard, |_| {}, std::future::pending()),
-                exchange
-            );
+                exchange,
+            )
+            .await;
             let reason = result.unwrap_err().to_string();
             assert!(reason.contains(expected), "{reason}");
             assert!(!reason.contains("123456"));
@@ -106,7 +120,7 @@ fn terminal_uses_one_line_for_the_code_and_erases_it_before_the_result() {
             pair.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(app, exchange);
+        let (result, ()) = run_pairing(app, exchange).await;
         let result = result.unwrap();
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(result.status.success(), "{text}");
@@ -185,10 +199,11 @@ fn cancellation_during_registration_only_unregisters_the_agent() {
             unregister.return_value(None);
             started
         };
-        let (result, started) = join!(
+        let (result, started) = run_pairing(
             client.pair(&keyboard, |_| {}, async { cancelled.await.unwrap() }),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert!(!started);
         assert!(matches!(
             result,
@@ -247,14 +262,15 @@ fn release_hides_the_code_and_skips_duplicate_unregistration() {
             );
             pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(
                 &keyboard,
                 move |key| screen.set(key.is_some()),
-                std::future::pending()
+                std::future::pending(),
             ),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert!(result.is_err());
         assert!(radio.calls.try_recv().is_err());
     });
@@ -295,14 +311,15 @@ fn dismiss_only_on_a_bluez_request_and_keep_waiting_for_the_outcome() {
             pair.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(
                 &keyboard,
                 move |key| screen.set(key.is_some()),
-                std::future::pending()
+                std::future::pending(),
             ),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert_eq!(result.unwrap().link, Link::Connected);
     });
 }
@@ -333,14 +350,15 @@ fn legacy_display_requires_a_valid_code_for_the_selected_keyboard() {
             pair.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(
                 &keyboard,
                 move |key| *screen.borrow_mut() = key.map(|v| v.digits().to_owned()),
-                std::future::pending()
+                std::future::pending(),
             ),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert_eq!(result.unwrap().link, Link::Connected);
         assert!(visible.borrow().is_none());
     });
@@ -395,12 +413,13 @@ fn cancel_pending_request_hides_the_code_before_cleanup() {
             stop.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(&keyboard, move |key| screen.set(key.is_some()), async {
                 cancelled.await.unwrap()
             }),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert!(matches!(
             result,
             Err(keyboard_pair::bluez::Error::Cancelled)
@@ -434,14 +453,15 @@ fn accepts_only_the_selected_device_and_the_registered_service() {
             pair.return_dbus_error("org.bluez.Error.AuthenticationFailed", "Bad pairing");
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(
                 &keyboard,
                 move |key| screen.set(key.is_some()),
-                std::future::pending()
+                std::future::pending(),
             ),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert!(result.is_err());
     });
 }
@@ -579,10 +599,11 @@ fn delivers_the_full_passkey_updates_progress_and_clears_the_screen() {
             pair.return_value(None);
             radio.end(&agent).await;
         };
-        let (result, ()) = join!(
+        let (result, ()) = run_pairing(
             client.pair(&keyboard, display, std::future::pending()),
-            exchange
-        );
+            exchange,
+        )
+        .await;
         assert_eq!(result.unwrap().link, Link::Connected);
         assert_eq!(screen.borrow().last(), Some(&None));
     });
