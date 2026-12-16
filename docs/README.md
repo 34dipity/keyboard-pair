@@ -84,7 +84,10 @@ The installer places `keyboard-pair` in `~/.local/bin` and installs the menu ent
 Add `~/.local/bin` to `PATH` for terminal access.
 
 Run `mise x -- just check` for formatting, lint, type checks, tests, and dependency and secret scans.
-The dependency audit needs network access.
+The dependency audit needs network access and Git.
+It checks `Cargo.lock` with both the current [RustSec database](https://rustsec.org/) and the [revision the project pins](../tools/xtask/src/audit.rs).
+After the first successful download, run `mise x -- just audit-snapshot` to repeat the pinned check without fetching advisories.
+Run `mise x -- just audit` to fetch advisories, check the lockfile, and scan for secrets.
 
 ## Test pairing without a physical keyboard
 
