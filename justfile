@@ -38,14 +38,19 @@ bounded := "docker run --rm --init --pull=never --network none --cap-drop=ALL --
 mutation-list: _mutation-image
     {{ bounded }} "$(head -1 target/mutation-image)" --kill-after=1s 900s cargo mutants --list --no-shuffle
 
-_mutation-slice index count:
-    mkdir -p target/mutation/results
-    {{ bounded }} --mount "type=bind,src=$PWD/target/mutation,dst=/work/target" "$(head -1 target/mutation-image)" --kill-after=1s 900s just _mutate-copy {{ quote(index) }} {{ quote(count) }}
+mutations: _mutation-image
+    cargo run --quiet --locked --manifest-path {{ xtask }} -- mutations
 
-_mutate-copy index count:
+_mutation-inventory image:
+    {{ bounded }} {{ quote(image) }} --kill-after=1s 900s cargo mutants --list --json --no-shuffle
+
+_mutation-slice image index count run:
+    {{ bounded }} --mount "type=bind,src=$PWD/target/mutation,dst=/work/target" {{ quote(image) }} --kill-after=1s 900s just _mutate-copy {{ quote(index) }} {{ quote(count) }} {{ quote(run) }}
+
+_mutate-copy index count run:
     test -f /.dockerenv && test "$PWD" = /work
     cargo clean --package keyboard-pair
-    dbus-run-session -- xvfb-run -a cargo mutants --in-place --no-shuffle --timeout 30 --build-timeout 420 --cargo-arg=--locked --shard {{ quote(index + "/" + count) }} --output {{ quote("target/results/" + index + "-" + count) }} --caught --unviable
+    dbus-run-session -- xvfb-run -a cargo mutants --in-place --no-shuffle --timeout 60 --build-timeout 420 --cargo-arg=--locked --shard {{ quote(index + "/" + count) }} --output {{ quote("target/results/" + run + "/" + index + "-" + count) }} --caught --unviable
 
 install: _build (_install "target/release/keyboard-pair" bin data)
 
