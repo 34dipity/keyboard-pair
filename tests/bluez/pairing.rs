@@ -8,6 +8,73 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn saved_choice_requires_a_current_bond_on_an_active_adapter() {
+    use keyboard_pair::bluez::Error;
+    use std::collections::BTreeMap;
+    run(async |bus| {
+        let service = bus.bluez();
+        let status = Rc::new(Cell::new(Link::Saved));
+        let live = status.clone();
+        let keyboard = Rc::new(Cell::new(true));
+        let classified = keyboard.clone();
+        inventory(&service, move || {
+            let adapter = |powered: bool| {
+                BTreeMap::from([(
+                    "org.bluez.Adapter1",
+                    BTreeMap::from([("Powered", powered.to_variant())]),
+                )])
+            };
+            let state = live.get();
+            let mut props = support::keyboard_properties("Desk", state != Link::Available, false);
+            props.insert("Blocked", (state == Link::Blocked).to_variant());
+            if !classified.get() {
+                props.insert("Appearance", 0x03c2_u16.to_variant());
+            }
+            let objects = BTreeMap::from([
+                (
+                    ObjectPath::try_from(support::ADAPTER).unwrap(),
+                    adapter(state != Link::Disabled),
+                ),
+                (
+                    ObjectPath::try_from("/org/bluez/hci1").unwrap(),
+                    adapter(true),
+                ),
+                (
+                    ObjectPath::try_from(DEVICE).unwrap(),
+                    BTreeMap::from([("org.bluez.Device1", props)]),
+                ),
+            ]);
+            (objects,).to_variant()
+        });
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let saved = client.inventory().await.unwrap().keyboards.remove(0);
+        assert_eq!(saved.link, Link::Saved);
+        for next in [Link::Blocked, Link::Disabled, Link::Available] {
+            status.set(next);
+            let result = client
+                .pair(
+                    &saved,
+                    |_| panic!("Unexpected code"),
+                    std::future::pending(),
+                )
+                .await;
+            assert!(
+                matches!(
+                    (next, &result),
+                    (Link::Blocked, Err(Error::Blocked))
+                        | (Link::Disabled, Err(Error::PoweredOff))
+                        | (Link::Available, Err(Error::NotSaved))
+                ),
+                "{next:?}: {result:?}"
+            );
+        }
+        status.set(Link::Saved);
+        keyboard.set(false);
+        assert!(matches!(client.connect(&saved).await, Err(Error::Missing)));
+    });
+}
+
+#[test]
 fn registration_loss_prevents_pair_and_removes_the_local_agent() {
     for released in [false, true] {
         run(async |bus| {
