@@ -10,8 +10,10 @@ fn the_icon_scales_from_a_small_menu_to_the_launcher() {
         assert_eq!((icon.width(), icon.height()), (size, size));
         assert!(icon.has_alpha());
         let pixels = icon.read_pixel_bytes();
-        assert!(pixels.chunks_exact(4).any(|p| p[3] == 0));
-        assert!(pixels.chunks_exact(4).any(|p| p[3] == 255));
+        let (rgba, extra) = pixels.as_chunks::<4>();
+        assert!(extra.is_empty());
+        assert!(rgba.iter().any(|p| p[3] == 0));
+        assert!(rgba.iter().any(|p| p[3] == 255));
     }
 }
 

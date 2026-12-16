@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Keyboard Pairing</title>
+  <rect x="12" y="16" width="104" height="44" rx="14" fill="black" stroke="white" stroke-width="4"/>
+  <g fill="white">
+    <circle cx="29" cy="35" r="4.5"/>
+    <circle cx="43" cy="35" r="4.5"/>
+    <circle cx="57" cy="35" r="4.5"/>
+    <circle cx="71" cy="35" r="4.5"/>
+    <circle cx="85" cy="35" r="4.5"/>
+    <circle cx="99" cy="35" r="4.5"/>
+  </g>
+  <rect x="6" y="51" width="116" height="61" rx="12" fill="black" stroke="white" stroke-width="4"/>
+  <g stroke="white" stroke-width="7" stroke-linecap="round">
+    <path d="M21 67h2m12 0h2m12 0h2m12 0h2m12 0h2m12 0h2m12 0h2"/>
+    <path d="M21 81h9m12 0h2m12 0h2m12 0h2m12 0h2m12 0h9"/>
+    <path d="M21 95h10m12 0h42m12 0h10"/>
+  </g>
+</svg>
