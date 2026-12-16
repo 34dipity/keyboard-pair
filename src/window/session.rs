@@ -1,14 +1,16 @@
-use super::View;
+use super::{View, prompt::Prompt};
 use crate::bluez::{Bluez, Error};
 use crate::devices::{Inventory, Keyboard};
 use futures::{FutureExt, StreamExt, channel::mpsc, select_biased};
 use gio::glib;
 use gtk::prelude::*;
+use std::rc::Rc;
 use std::time::Duration;
 
 enum Action {
     Scan,
     Select(Keyboard),
+    Cancel,
     Close,
 }
 
@@ -58,21 +60,11 @@ pub fn open(
             };
             match action {
                 Action::Close => break,
+                Action::Cancel => continue,
                 Action::Scan => pending = view.discover(&client, &send, &mut actions).await,
                 Action::Select(keyboard) => {
-                    view.list.set_sensitive(false);
-                    view.scan.set_sensitive(false);
-                    view.message("Connecting…");
-                    let result = client.connect(&keyboard).await;
-                    let inventory = client.inventory().await;
-                    view.list.set_sensitive(true);
-                    view.scan.set_sensitive(true);
-                    match inventory {
-                        Ok(state) => view.populate(state, &send),
-                        Err(error) => view.message(&error.to_string()),
-                    }
-                    if let Err(error) = result {
-                        view.message(&error.to_string());
+                    if !view.select(&client, &keyboard, &send, &mut actions).await {
+                        break;
                     }
                 }
             }
@@ -83,6 +75,53 @@ pub fn open(
 }
 
 impl View {
+    async fn select(
+        &self,
+        client: &Bluez,
+        keyboard: &Keyboard,
+        send: &Sender,
+        actions: &mut Actions,
+    ) -> bool {
+        let prompt = Rc::new(Prompt::new(keyboard));
+        self.window.set_child(Some(&prompt.page));
+        let cancel = send.clone();
+        prompt.cancel.connect_clicked(move |_| {
+            let _ = cancel.unbounded_send(Action::Cancel);
+        });
+        prompt.cancel.grab_focus();
+        let mut keep_open = true;
+        let until = async {
+            loop {
+                match actions.next().await {
+                    Some(Action::Cancel) => break,
+                    Some(Action::Close) | None => {
+                        keep_open = false;
+                        break;
+                    }
+                    _ => continue,
+                }
+            }
+        };
+        let screen = prompt.clone();
+        let result = client
+            .pair(keyboard, move |key| screen.display(key), until)
+            .await;
+        prompt.display(None);
+        if !keep_open {
+            return false;
+        }
+        match client.inventory().await {
+            Ok(state) => self.populate(state, send),
+            Err(error) => self.message(&error.to_string()),
+        }
+        self.window.set_child(Some(&self.browse));
+        self.scan.grab_focus();
+        if let Err(error) = result {
+            self.message(&error.to_string());
+        }
+        true
+    }
+
     fn populate(&self, inventory: Inventory, send: &Sender) {
         let send = send.clone();
         self.render(&inventory.keyboards, move |keyboard| {

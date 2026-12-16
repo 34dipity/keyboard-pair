@@ -1,3 +1,4 @@
+mod prompt;
 mod session;
 pub use session::open;
 
@@ -22,6 +23,7 @@ pub fn launch() -> Result<(), gio::glib::BoolError> {
 
 struct View {
     window: gtk::Window,
+    browse: gtk::ScrolledWindow,
     title: gtk::Label,
     scan: gtk::Button,
     status: gtk::Label,
@@ -47,6 +49,9 @@ fn heading(value: &str) -> gtk::Label {
 impl View {
     fn new() -> Self {
         let view = Self {
+            browse: gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .build(),
             window: gtk::Window::builder()
                 .title("Keyboard Pairing")
                 .icon_name(APP_ID)
@@ -84,11 +89,8 @@ impl View {
         help.append(&keyboard);
         help.append(&view.guide);
         page.append(&help);
-        let scroll = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .child(&page)
-            .build();
-        view.window.set_child(Some(&scroll));
+        view.browse.set_child(Some(&page));
+        view.window.set_child(Some(&view.browse));
         view
     }
 
