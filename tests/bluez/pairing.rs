@@ -7,6 +7,63 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+#[test]
+fn replacement_clears_the_code_without_retrying_on_the_new_service() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let visible = Rc::new(Cell::new(false));
+        let screen = visible.clone();
+        let attempt = client.pair(
+            &keyboard,
+            move |code| screen.set(code.is_some()),
+            std::future::pending(),
+        );
+        let new_calls = Rc::new(Cell::new(0));
+        let attempts = new_calls.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, 2))
+                .await
+                .unwrap();
+            assert!(visible.get());
+            let replacement = bus.replace_bluez(&radio.service);
+            inventory(&replacement, || support::devices(false, false));
+            support::serve(
+                &replacement,
+                DEVICE,
+                "org.bluez.Device1",
+                "<method name='Pair'/>",
+                move |_, _, reply| {
+                    attempts.set(attempts.get() + 1);
+                    reply.return_value(None);
+                },
+            );
+            (agent, pair, replacement)
+        };
+        let (outcome, (agent, pair, _replacement)) =
+            glib::future_with_timeout(Duration::from_secs(2), run_pairing(attempt, exchange))
+                .await
+                .expect("pairing waited for the old service");
+        assert_eq!(
+            outcome.unwrap_err().to_string(),
+            "The Bluetooth service changed or stopped. Scan again to select the keyboard."
+        );
+        assert!(!visible.get());
+        assert!(
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, 3))
+                .await
+                .is_err()
+        );
+        pair.return_value(None);
+        assert_eq!(new_calls.get(), 0);
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
 async fn run_pairing<T, U>(
     client: impl Future<Output = T>,
     exchange: impl Future<Output = U>,
