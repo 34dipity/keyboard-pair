@@ -214,6 +214,43 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn checks_the_device_identity_before_displaying_a_short_identifier() {
+        let (objects,) = snapshot(&[("00_01", "Desk", true, true)])
+            .get::<(super::Objects,)>()
+            .unwrap();
+        let (_, interfaces) = objects.into_iter().next().unwrap();
+        for path in [
+            "/org/bluez/hci0/dev_00_01",
+            "/org/bluez/hci0/dev_00_11_22_33_44_ZZ",
+            "/org/bluez/hci0/dev_00_11_22_33_44_555",
+            "/org/bluez/hci0/input_00_11_22_33_44_55",
+            "/org/bluez/hci/dev_00_11_22_33_44_55",
+            "/org/bluez/audio/dev_00_11_22_33_44_55",
+        ] {
+            let map = BTreeMap::from([(ObjectPath::try_from(path).unwrap(), interfaces.clone())]);
+            assert!(
+                Inventory::decode(&(map,).to_variant()).is_err(),
+                "invalid device {path}"
+            );
+        }
+        let mut interfaces = interfaces;
+        let path = ObjectPath::try_from("/service/hci12/dev_aa_bb_cc_dd_ee_ff").unwrap();
+        for (adapter, valid) in [("/service/hci12", true), ("/service/hci1", false)] {
+            interfaces.get_mut("org.bluez.Device1").unwrap().insert(
+                "Adapter".into(),
+                ObjectPath::try_from(adapter).unwrap().to_variant(),
+            );
+            let map = BTreeMap::from([(path.clone(), interfaces.clone())]);
+            let result = Inventory::decode(&(map,).to_variant());
+            if valid {
+                assert_eq!(result.unwrap().keyboards[0].id, "hci12/EEFF");
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
+
+    #[test]
     fn identifies_all_four_slots_without_guessing_from_a_prefix() {
         for value in 0..=u8::MAX {
             let expected = (1..=4).contains(&value).then_some(value);
