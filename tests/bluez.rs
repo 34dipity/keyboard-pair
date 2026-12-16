@@ -8,6 +8,22 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn dropping_the_client_removes_the_connection_watcher() {
+    use gio::glib::{prelude::*, signal::signal_has_handler_pending, subclass::SignalId};
+    run(async |bus| {
+        let _service = bus.bluez();
+        let connection = bus.connection();
+        let signal = SignalId::lookup("closed", connection.type_()).unwrap();
+        let watching = || signal_has_handler_pending(&connection, signal, None, true);
+        assert!(!watching());
+        let client = Bluez::on(connection.clone()).await.unwrap();
+        assert!(watching());
+        drop(client);
+        assert!(!watching());
+    });
+}
+
+#[test]
 fn bus_closure_stops_a_pending_scan() {
     run(async |bus| {
         let service = bus.bluez();
@@ -15,15 +31,13 @@ fn bus_closure_stops_a_pending_scan() {
         inventory(&service, || devices(false, false));
         let connection = bus.connection();
         let client = Bluez::on(connection.clone()).await.unwrap();
-        let outcome = client
-            .scan(
-                gio::glib::timeout_future(std::time::Duration::from_secs(1)),
-                |_| {
-                    connection.close_sync(None::<&gio::Cancellable>).unwrap();
-                    Ok(false)
-                },
-            )
-            .await;
+        let scan = client.scan(std::future::pending(), |_| {
+            connection.close_sync(None::<&gio::Cancellable>).unwrap();
+            Ok(false)
+        });
+        let outcome = gio::glib::future_with_timeout(std::time::Duration::from_secs(2), scan)
+            .await
+            .expect("Lost the bus while waiting for a scan result");
         assert!(
             matches!(outcome, Err(keyboard_pair::bluez::Error::ServiceLost)),
             "lost the bus while scanning: {outcome:?}"
@@ -40,14 +54,15 @@ fn service_replacement_ends_discovery_and_requires_a_new_client() {
         inventory(&service, || devices(false, false));
         let client = Bluez::on(bus.connection()).await.unwrap();
         let mut replacement = None;
-        let outcome = client
-            .scan(gio::glib::timeout_future(Duration::from_secs(1)), |_| {
-                let new = bus.replace_bluez(&service);
-                inventory(&new, || devices(true, true));
-                replacement = Some(new);
-                Ok(false)
-            })
-            .await;
+        let scan = client.scan(std::future::pending(), |_| {
+            let new = bus.replace_bluez(&service);
+            inventory(&new, || devices(true, true));
+            replacement = Some(new);
+            Ok(false)
+        });
+        let outcome = gio::glib::future_with_timeout(Duration::from_secs(2), scan)
+            .await
+            .expect("Service replacement must interrupt a scan");
         let error = outcome.expect_err("discovery kept waiting for the old service");
         assert!(
             error.to_string().contains("Bluetooth service changed"),
