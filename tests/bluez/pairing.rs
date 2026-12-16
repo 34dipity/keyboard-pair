@@ -8,6 +8,60 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn a_completed_request_and_a_removed_agent_need_no_extra_cleanup() {
+    use keyboard_pair::bluez::Error;
+    for response in ["DoesNotExist", "Failed"] {
+        run(async |bus| {
+            let mut radio = Radio::start(bus);
+            let client = Bluez::on(bus.connection()).await.unwrap();
+            let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+            let (cancel, cancelled) = futures::channel::oneshot::channel();
+            let exchange = async {
+                let (agent, pair) = radio.begin().await;
+                cancel.send(()).unwrap();
+                let stop = radio.receive("CancelPairing").await;
+                pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Ended");
+                stop.return_dbus_error(&format!("org.bluez.Error.{response}"), "123456");
+                let unregister = radio.receive("UnregisterAgent").await;
+                assert_eq!(
+                    unregister.parameters().get::<(ObjectPath,)>().unwrap().0,
+                    agent.path
+                );
+                unregister.return_dbus_error(&format!("org.bluez.Error.{response}"), "123456");
+                agent
+            };
+            let (result, agent) = run_pairing(
+                client.pair(&keyboard, |_| {}, async { cancelled.await.unwrap() }),
+                exchange,
+            )
+            .await;
+            let error = result.unwrap_err();
+            assert!(!error.to_string().contains("123456"));
+            if response == "DoesNotExist" {
+                assert!(matches!(error, Error::Cancelled), "already gone: {error}");
+            } else {
+                let Error::Cleanup(first, unregister) = error else {
+                    panic!("Lost cleanup failure")
+                };
+                assert!(matches!(*unregister, Error::Call("UnregisterAgent", _)));
+                let Error::Cleanup(canceled, stop) = *first else {
+                    panic!("Lost the pairing result")
+                };
+                assert!(matches!(*canceled, Error::Cancelled));
+                assert!(matches!(*stop, Error::Call("CancelPairing", _)));
+            }
+            assert!(
+                agent
+                    .call(&radio.service, "Cancel", ().to_variant())
+                    .await
+                    .is_err()
+            );
+            assert!(radio.calls.try_recv().is_err());
+        });
+    }
+}
+
+#[test]
 fn agent_advertises_only_display_and_lifecycle_methods_on_the_bus() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
