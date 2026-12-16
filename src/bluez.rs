@@ -36,7 +36,7 @@ pub enum Error {
     #[error("Bluetooth could not complete {0}. Try again.")]
     Call(&'static str, #[source] glib::Error),
     #[error("{0}")]
-    Pairing(&'static str, #[source] glib::Error),
+    Operation(&'static str, #[source] glib::Error),
     #[error(transparent)]
     Invalid(#[from] InvalidSnapshot),
 }
@@ -56,6 +56,15 @@ impl Error {
         }
         let name = gio::DBusError::remote_error(&source);
         let message = match (method, name.as_deref()) {
+            ("Connect", Some("org.bluez.Error.NotReady")) => {
+                "Check that the adapter is on in Bluetooth settings and try again."
+            }
+            ("Connect", Some("org.bluez.Error.InProgress")) => {
+                "A connection is in progress. Wait a moment and check the keyboard status."
+            }
+            ("Connect", Some("org.bluez.Error.Failed")) => {
+                "Could not connect. Wake the keyboard and try again."
+            }
             ("Pair", Some("org.bluez.Error.AuthenticationFailed")) => {
                 "Pairing failed. Try again, type all six digits, and press Enter."
             }
@@ -71,7 +80,7 @@ impl Error {
             }
             _ => return Self::Call(method, source),
         };
-        Self::Pairing(message, source)
+        Self::Operation(message, source)
     }
 }
 
