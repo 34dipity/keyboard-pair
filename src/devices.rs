@@ -174,6 +174,17 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn shows_charge_without_inventing_an_unknown_level() {
+        let mut list = Inventory::decode(&snapshot(&[("00_01", "Desk", true, true)])).unwrap();
+        let keyboard = &mut list.keyboards[0];
+        assert_eq!(keyboard.summary(), "Connected");
+        keyboard.battery = Some(0);
+        assert_eq!(keyboard.summary(), "Connected    0% battery");
+        keyboard.battery = Some(58);
+        assert_eq!(keyboard.summary(), "Connected    58% battery");
+    }
+
+    #[test]
     fn disambiguates_by_id_and_never_picks_the_first_duplicate() {
         let reply = snapshot(&[
             ("00_01", "Desk", true, true),
