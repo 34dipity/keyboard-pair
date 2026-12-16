@@ -484,6 +484,29 @@ mod tests {
     }
 
     #[test]
+    fn invalid_link_flags_never_authorize_an_action() {
+        for paired in [true, false] {
+            let (original,) = snapshot(&[("00_01", "Desk", paired, false)])
+                .get::<(super::Objects,)>()
+                .unwrap();
+            for key in ["Paired", "Bonded", "Connected", "Blocked"] {
+                let mut objects = original.clone();
+                let properties = objects
+                    .values_mut()
+                    .next()
+                    .unwrap()
+                    .get_mut("org.bluez.Device1")
+                    .unwrap();
+                properties.insert(key.into(), "true".to_variant());
+                assert!(
+                    Inventory::decode(&(objects,).to_variant()).is_err(),
+                    "invalid {key} with paired={paired}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn preserves_bonds_and_respects_blocked_devices() {
         let reply = snapshot(&[("00_01", "Desk", false, false)]);
         let (mut objects,) = reply.get::<(super::Objects,)>().unwrap();
