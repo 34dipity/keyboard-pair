@@ -14,7 +14,7 @@ pub struct Bus {
 
 impl Bus {
     pub fn terminal(&self, name: &str) -> Command {
-        let mut command = Command::new("script");
+        let mut command = Command::new("timeout");
         command
             .env("DBUS_SYSTEM_BUS_ADDRESS", self.address.trim())
             .env("SHELL", "/bin/sh")
@@ -23,8 +23,11 @@ impl Bus {
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")
             .args([
+                "--kill-after=1s",
+                "6s",
+                "script",
                 "-qefc",
-                r#"exec timeout --kill-after=1s 6s "$KEYBOARD_PAIR" pair "$KEYBOARD_NAME""#,
+                r#"exec "$KEYBOARD_PAIR" pair "$KEYBOARD_NAME""#,
                 "/dev/null",
             ]);
         command
