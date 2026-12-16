@@ -214,6 +214,9 @@ fn explain_pairing_failures_without_echoing_remote_details() {
         let client = Bluez::on(bus.connection()).await.unwrap();
         let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
         for (failure, expected) in [
+            ("AlreadyExists", "already paired"),
+            ("InvalidArguments", "Bluetooth settings"),
+            ("Failed", "pairing mode"),
             ("AuthenticationFailed", "six digits"),
             ("AuthenticationRejected", "pairing mode"),
             ("AuthenticationTimeout", "timed out"),
