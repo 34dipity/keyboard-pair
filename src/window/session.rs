@@ -1,5 +1,6 @@
 use super::View;
 use crate::bluez::{Bluez, Error};
+use crate::devices::{Inventory, Keyboard};
 use futures::{FutureExt, StreamExt, channel::mpsc, select_biased};
 use gio::glib;
 use gtk::prelude::*;
@@ -7,8 +8,12 @@ use std::time::Duration;
 
 enum Action {
     Scan,
+    Select(Keyboard),
     Close,
 }
+
+type Sender = mpsc::UnboundedSender<Action>;
+type Actions = mpsc::UnboundedReceiver<Action>;
 
 pub fn open(
     app: Option<&gtk::Application>,
@@ -23,18 +28,27 @@ pub fn open(
         let _ = close.unbounded_send(Action::Close);
         glib::Propagation::Stop
     });
+    let scan = send.clone();
     view.scan.connect_clicked(move |_| {
-        let _ = send.unbounded_send(Action::Scan);
+        let _ = scan.unbounded_send(Action::Scan);
     });
     view.message("Looking for saved keyboards…");
     window.present();
     glib::spawn_future_local(async move {
         let load = async { connect().await?.inventory().await }.await;
         match load {
-            Ok(inventory) => view.render(&inventory.keyboards, |_| {}),
+            Ok(inventory) => view.populate(inventory, &send),
             Err(error) => view.message(&error.to_string()),
         }
-        while let Some(Action::Scan) = actions.next().await {
+        let mut pending = None;
+        loop {
+            let action = match pending.take() {
+                Some(action) => action,
+                None => actions.next().await.unwrap_or(Action::Close),
+            };
+            if matches!(action, Action::Close) {
+                break;
+            }
             let client = match connect().await {
                 Ok(client) => client,
                 Err(error) => {
@@ -42,8 +56,25 @@ pub fn open(
                     continue;
                 }
             };
-            if !view.discover(&client, &mut actions).await {
-                break;
+            match action {
+                Action::Close => break,
+                Action::Scan => pending = view.discover(&client, &send, &mut actions).await,
+                Action::Select(keyboard) => {
+                    view.list.set_sensitive(false);
+                    view.scan.set_sensitive(false);
+                    view.message("Connecting…");
+                    let result = client.connect(&keyboard).await;
+                    let inventory = client.inventory().await;
+                    view.list.set_sensitive(true);
+                    view.scan.set_sensitive(true);
+                    match inventory {
+                        Ok(state) => view.populate(state, &send),
+                        Err(error) => view.message(&error.to_string()),
+                    }
+                    if let Err(error) = result {
+                        view.message(&error.to_string());
+                    }
+                }
             }
         }
         view.window.destroy();
@@ -52,23 +83,31 @@ pub fn open(
 }
 
 impl View {
+    fn populate(&self, inventory: Inventory, send: &Sender) {
+        let send = send.clone();
+        self.render(&inventory.keyboards, move |keyboard| {
+            let _ = send.unbounded_send(Action::Select(keyboard));
+        });
+    }
+
     async fn discover(
         &self,
         client: &Bluez,
-        actions: &mut mpsc::UnboundedReceiver<Action>,
-    ) -> bool {
+        send: &Sender,
+        actions: &mut Actions,
+    ) -> Option<Action> {
         self.scan.set_label("_Stop");
         self.message("Scanning for keyboards…");
-        let mut keep_open = true;
+        let mut pending = None;
         let until = async {
             select_biased! {
-                action = actions.next().fuse() => keep_open = matches!(action, Some(Action::Scan)),
+                action = actions.next().fuse() => pending = action,
                 () = glib::timeout_future(Duration::from_secs(60)).fuse() => (),
             }
         };
         let result = client
             .scan(until, |state| {
-                self.render(&state.keyboards, |_| {});
+                self.populate(state, send);
                 self.message("Scanning for keyboards…");
                 Ok(false)
             })
@@ -81,6 +120,6 @@ impl View {
             }
             Ok(()) => self.message(""),
         }
-        keep_open
+        pending.filter(|action| !matches!(action, Action::Scan))
     }
 }
