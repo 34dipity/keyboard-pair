@@ -88,6 +88,31 @@ mod tests {
     use gio::glib::{Variant, variant::ObjectPath};
     use std::collections::BTreeMap;
 
+    #[test]
+    fn orders_slots_before_other_names_with_stable_ties() {
+        let reply = snapshot(&[
+            ("00_01", "Zeta", false, false),
+            ("00_02", "aria", true, true),
+            ("00_03", "REALFORCE_4", false, false),
+            ("00_04", "REALFORCE_1", true, true),
+            ("00_05", "aria", false, false),
+            ("00_06", "REALFORCE_5", false, false),
+        ]);
+        let inventory = Inventory::decode(&reply).unwrap();
+        let order: Vec<_> = inventory.keyboards.iter().map(|k| k.id.as_str()).collect();
+        assert_eq!(
+            order,
+            [
+                "hci0/0004",
+                "hci0/0003",
+                "hci0/0002",
+                "hci0/0005",
+                "hci0/0006",
+                "hci0/0001"
+            ]
+        );
+    }
+
     fn snapshot(devices: &[(&str, &str, bool, bool)]) -> Variant {
         let mut objects = BTreeMap::new();
         for (id, name, paired, connected) in devices {
