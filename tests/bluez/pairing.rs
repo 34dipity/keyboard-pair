@@ -8,6 +8,45 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn legacy_display_requires_a_valid_code_for_the_selected_keyboard() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let visible = Rc::new(RefCell::new(None));
+        let screen = visible.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            let message = |code: &str| (ObjectPath::try_from(DEVICE).unwrap(), code).to_variant();
+            assert!(
+                agent
+                    .call(&radio.service, "DisplayPinCode", message("12"))
+                    .await
+                    .is_err()
+            );
+            agent
+                .call(&radio.service, "DisplayPinCode", message("000098"))
+                .await
+                .unwrap();
+            assert_eq!(visible.borrow().as_deref(), Some("000098"));
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(
+                &keyboard,
+                move |key| *screen.borrow_mut() = key.map(|v| v.digits().to_owned()),
+                std::future::pending()
+            ),
+            exchange
+        );
+        assert_eq!(result.unwrap().link, Link::Connected);
+        assert!(visible.borrow().is_none());
+    });
+}
+
+#[test]
 fn saved_after_selection_never_calls_pair_again() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
