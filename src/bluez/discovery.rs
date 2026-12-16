@@ -13,7 +13,12 @@ impl Bluez {
         let adapters = self.inventory().await?.powered;
         let mut active = Vec::new();
         let mut result = async {
+            let until = until.fuse();
+            pin_mut!(until);
             for adapter in adapters {
+                if until.as_mut().now_or_never().is_some() {
+                    return Ok(());
+                }
                 self.call(&adapter, ADAPTER, "StartDiscovery", None, CONTROL_MS)
                     .await?;
                 active.push(adapter);
@@ -36,8 +41,6 @@ impl Bluez {
                     }
                 },
             );
-            let until = until.fuse();
-            pin_mut!(until);
             let mut previous = None;
             loop {
                 let view = self.inventory().await?;
