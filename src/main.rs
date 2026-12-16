@@ -1,3 +1,4 @@
+use futures::{FutureExt, future::FusedFuture, select_biased};
 use gio::glib;
 use keyboard_pair::{bluez::Bluez, devices::Keyboard};
 use std::io::{self, Write};
@@ -20,6 +21,8 @@ Press Ctrl+C to cancel.";
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("Search canceled.")]
+    Interrupted,
     #[error("Invalid arguments. Run keyboard-pair --help for usage.")]
     Usage,
     #[error(transparent)]
@@ -38,6 +41,7 @@ fn main() -> ExitCode {
             let _ = writeln!(io::stderr(), "{error}");
             match error {
                 Error::Usage => ExitCode::from(2),
+                Error::Interrupted => ExitCode::from(130),
                 _ => ExitCode::FAILURE,
             }
         }
@@ -67,17 +71,37 @@ fn dispatch(args: &[&str]) -> Result<(), Error> {
     }
 }
 
+async fn interrupted() {
+    futures::future::select(
+        glib_unix::signal_future(libc::SIGINT),
+        glib_unix::signal_future(libc::SIGTERM),
+    )
+    .await;
+}
+
 async fn scan(seconds: u64) -> Result<(), Error> {
+    let mut cancel = Box::pin(interrupted().fuse());
+    if cancel.as_mut().now_or_never().is_some() {
+        return Err(Error::Interrupted);
+    }
     let client = Bluez::system().await?;
     let mut rows = Vec::new();
     writeln!(io::stderr(), "Scanning for keyboards…")?;
-    let deadline = glib::timeout_future(Duration::from_secs(seconds));
+    let deadline = async {
+        select_biased! {
+            () = cancel => (),
+            () = glib::timeout_future(Duration::from_secs(seconds)).fuse() => (),
+        }
+    };
     client
         .scan(deadline, |view| {
             rows = view.keyboards;
             Ok(false)
         })
         .await?;
+    if cancel.is_terminated() {
+        return Err(Error::Interrupted);
+    }
     print_keyboards(&rows)
 }
 
