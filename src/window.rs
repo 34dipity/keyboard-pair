@@ -54,7 +54,7 @@ fn action_row(page: &gtk::ScrolledWindow) -> gtk::Box {
     page.hadjustment()
         .bind_property("page-size", &row, "orientation")
         .transform_to(|_, width: f64| {
-            Some(if width < 420.0 {
+            Some(if width < 464.0 {
                 Orientation::Vertical
             } else {
                 Orientation::Horizontal
