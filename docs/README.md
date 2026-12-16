@@ -13,6 +13,7 @@ The app shows the number of digits entered when the keyboard reports it.
 Wait for **Connected**.
 
 Use **Cancel** to stop pairing or **Stop** to end a scan.
+If a keyboard shows **Bluetooth off**, turn on its adapter in Bluetooth settings and scan again.
 Press Ctrl+R to scan, Esc to cancel, or Ctrl+W to close the window.
 
 ## Choose a keyboard slot
@@ -38,7 +39,8 @@ keyboard-pair scan 5
 
 Use the exact name or short identifier from the list.
 Quote names that contain spaces.
-If two keyboards share a name, use the identifier or choose a row in the window.
+If two keyboards share a name, use a unique identifier or choose a row in the window.
+If you changed the pairing name on the keyboard, use the name in the list.
 
 ```sh
 keyboard-pair pair REALFORCE_1
@@ -60,6 +62,8 @@ The [BlueZ agent](https://bluez.readthedocs.io/en/latest/agent-api/) handles req
 A request from a different Bluetooth app uses its own agent.
 
 If pairing times out, put the keyboard back in pairing mode and scan again.
+If Bluetooth restarts during pairing, the app clears the code.
+Select **Scan** and choose the keyboard again.
 The app supports keyboards that accept a six-digit code.
 It leaves saved devices, trust settings, and desktop notification preferences intact.
 
@@ -84,11 +88,17 @@ The dependency audit needs network access.
 ## Test pairing without a physical keyboard
 
 Run `mise x -- just test` to check pairing on a private D-Bus session and a virtual display.
-The tests need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `xauth`, `xdotool`, and `xvfb-run`.
+The tests need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `timeout`, `xauth`, `xdotool`, and `xvfb-run`.
 The [test service](../tests/bluez/pairing.rs) sends sample codes to the app and checks that the app removes its agent.
 The [window tests](../tests/bluez/window.rs) check that the digits stay visible during entry and disappear on cancellation.
 
 To check a saved keyboard on the computer, run `keyboard-pair status` and compare the result with the app window.
 You can keep the existing pairing throughout the check.
 
-Read the [interface guide](interface.md) and the [pairing agent decision](adr/display-passkeys-in-the-pairing-client.md) for design details.
+## Check the implementation
+
+Read the [interface guide](interface.md) and [Bluetooth behavior](bluetooth.md) for the public specifications and the tests that exercise them.
+The design records explain [where the code appears](adr/display-passkeys-in-the-pairing-client.md) and [what happens when BlueZ restarts](adr/end-pairing-when-bluez-restarts.md).
+
+Run `mise x -- just mutations` to test the full set of mutations in the app.
+See [mutation testing](mutation-testing.md) for prerequisites, resource limits, and results.
