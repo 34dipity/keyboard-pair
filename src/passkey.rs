@@ -1,20 +1,20 @@
 pub struct Passkey {
     digits: String,
-    entered: u16,
+    entered: Option<u16>,
 }
 
 impl Passkey {
     pub fn pin(text: &str) -> Option<Self> {
         (text.len() == 6 && text.bytes().all(|digit| digit.is_ascii_digit())).then(|| Self {
             digits: text.to_owned(),
-            entered: 0,
+            entered: None,
         })
     }
 
     pub fn number(number: u32, entered: u16) -> Option<Self> {
         (number < 1_000_000 && entered <= 6).then(|| Self {
             digits: format!("{number:06}"),
-            entered,
+            entered: Some(entered),
         })
     }
 
@@ -22,7 +22,7 @@ impl Passkey {
         &self.digits
     }
 
-    pub fn entered(&self) -> u16 {
+    pub fn entered(&self) -> Option<u16> {
         self.entered
     }
 }
@@ -35,7 +35,7 @@ mod tests {
     fn legacy_pin_must_be_six_ascii_digits() {
         let code = Passkey::pin("012340").unwrap();
         assert_eq!(code.digits(), "012340");
-        assert_eq!(code.entered(), 0);
+        assert_eq!(code.entered(), None);
         for input in [
             "",
             "12345",
@@ -62,7 +62,7 @@ mod tests {
             for entered in 0..=6 {
                 let code = Passkey::number(number, entered).unwrap();
                 assert_eq!(code.digits(), expected);
-                assert_eq!(code.entered(), entered);
+                assert_eq!(code.entered(), Some(entered));
             }
         }
     }

@@ -59,13 +59,16 @@ impl Prompt {
 
     pub fn display(&self, code: Option<Passkey>) {
         self.digits.set_visible(code.is_some());
-        self.count.set_visible(code.is_some());
+        self.count
+            .set_visible(code.as_ref().and_then(Passkey::entered).is_some());
         if let Some(code) = code {
             self.digits.set_text(code.digits());
             self.instruction
                 .set_text("Type all six digits on the keyboard and press Enter.");
-            self.count
-                .set_text(&format!("{} of 6 digits entered", code.entered()));
+            if let Some(entered) = code.entered() {
+                self.count
+                    .set_text(&format!("{entered} of 6 digits entered"));
+            }
         } else {
             self.digits.set_text("");
             self.count.set_text("");

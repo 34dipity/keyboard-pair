@@ -550,7 +550,7 @@ fn delivers_the_full_passkey_updates_progress_and_clears_the_screen() {
                     .unwrap();
                 assert_eq!(
                     screen.borrow().last(),
-                    Some(&Some(("000042".to_owned(), n)))
+                    Some(&Some(("000042".to_owned(), Some(n))))
                 );
             }
             radio.paired.set(true);

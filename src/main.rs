@@ -123,12 +123,10 @@ async fn pair(name: &str) -> Result<(), Error> {
     let show = move |value: Option<keyboard_pair::passkey::Passkey>| {
         let mut line = io::stderr().lock();
         let result = match value {
-            Some(code) => write!(
-                line,
-                "\r\x1b[2KPIN    {}    {}/6",
-                code.digits(),
-                code.entered()
-            ),
+            Some(code) => match code.entered() {
+                Some(count) => write!(line, "\r\x1b[2KPIN    {}    {count}/6", code.digits()),
+                None => write!(line, "\r\x1b[2KPIN    {}", code.digits()),
+            },
             None => write!(line, "\r\x1b[2K"),
         };
         if let Err(error) = result.and_then(|_| line.flush())
