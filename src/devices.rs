@@ -128,6 +128,27 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn selects_powered_adapters_and_distinguishes_absent_radios() {
+        let mut objects = super::Objects::new();
+        let empty = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
+        assert!(!empty.has_adapter);
+        for (index, powered) in [(0, false), (1, true), (2, true)] {
+            let path = ObjectPath::try_from(format!("/org/bluez/hci{index}")).unwrap();
+            objects.insert(
+                path,
+                BTreeMap::from([(
+                    "org.bluez.Adapter1".into(),
+                    BTreeMap::from([("Powered".into(), powered.to_variant())]),
+                )]),
+            );
+            let state = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
+            assert!(state.has_adapter);
+            assert_eq!(state.powered.len(), index);
+            assert!(state.powered.iter().all(|p| !p.ends_with("hci0")));
+        }
+    }
+
+    #[test]
     fn battery_percentage_can_be_absent_or_out_of_range() {
         let reply = snapshot(&[
             ("00_01", "Desk", true, true),
