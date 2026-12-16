@@ -10,6 +10,7 @@ const DEVICE: &str = "org.bluez.Device1";
 const INTERFACE: &str = r#"
 <node>
   <interface name="org.bluez.Agent1">
+    <method name="Cancel"/>
     <method name="DisplayPasskey">
       <arg type="o"/><arg type="u"/><arg type="q"/>
     </method>
@@ -52,7 +53,10 @@ impl Bluez {
         self.connection
             .register_object(path, &info)
             .method_call(move |_, sender, _, _, method, args, request| {
-                if sender == Some(service.as_str())
+                if sender == Some(service.as_str()) && method == "Cancel" {
+                    show(None);
+                    request.return_value(None);
+                } else if sender == Some(service.as_str())
                     && let Some(code) = code_for(&target, method, &args)
                 {
                     show(Some(code));
