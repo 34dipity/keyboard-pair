@@ -5,6 +5,32 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn close_during_scan_setup_cancels_the_pending_connection() {
+    use gtk::gdk::{Key, ModifierType};
+    let bus = Bus::start();
+    let service = bus.bluez();
+    inventory(&service, || devices(true, true));
+    let connection = bus.connection();
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let attempts = calls.clone();
+    let window = window::open(None, async move || {
+        attempts.set(attempts.get() + 1);
+        if attempts.get() == 1 {
+            Bluez::on(connection.clone()).await
+        } else {
+            std::future::pending().await
+        }
+    });
+    wait_for(|| label(&window, "Connected")).await;
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| calls.get() == 2).await;
+    assert!(press(&window, Key::w, ModifierType::CONTROL_MASK));
+    let closed =
+        glib::future_with_timeout(Duration::from_secs(1), wait_for(|| !window.is_visible())).await;
+    assert!(closed.is_ok(), "Ctrl W blocked during scan setup");
+}
+
+#[gtk::test]
 async fn close_during_load_does_not_wait_for_bluetooth() {
     let started = Rc::new(std::cell::Cell::new(false));
     let waiting = started.clone();
