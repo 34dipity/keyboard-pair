@@ -70,6 +70,15 @@ impl Error {
             ("Connect", Some("org.bluez.Error.Failed")) => {
                 "Could not connect. Wake the keyboard and try again."
             }
+            ("Pair", Some("org.bluez.Error.AlreadyExists")) => {
+                "The keyboard may be already paired. Scan again and check its status."
+            }
+            ("Pair", Some("org.bluez.Error.InvalidArguments")) => {
+                "Bluetooth rejected the pairing request. Check the keyboard in Bluetooth settings."
+            }
+            ("Pair", Some("org.bluez.Error.Failed")) => {
+                "Pairing failed. Put the keyboard in pairing mode and scan again."
+            }
             ("Pair", Some("org.bluez.Error.AuthenticationFailed")) => {
                 "Pairing failed. Try again, type all six digits, and press Enter."
             }
