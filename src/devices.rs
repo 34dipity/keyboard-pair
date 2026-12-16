@@ -131,7 +131,9 @@ impl Inventory {
                     Ok(false)
                 }
             };
-            let saved = flag("Paired")? || optional("Bonded")?;
+            let paired = flag("Paired")?;
+            let bonded = optional("Bonded")?;
+            let saved = paired || bonded;
             let link = match (optional("Blocked")?, saved, flag("Connected")?) {
                 (true, _, _) => Link::Blocked,
                 (false, false, _) => Link::Available,
