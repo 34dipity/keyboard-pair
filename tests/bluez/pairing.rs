@@ -8,6 +8,84 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn agent_advertises_only_display_and_lifecycle_methods_on_the_bus() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            let xml = radio
+                .service
+                .call_future(
+                    Some(&agent.client),
+                    &agent.path,
+                    "org.freedesktop.DBus.Introspectable",
+                    "Introspect",
+                    None,
+                    None,
+                    DBusCallFlags::NONE,
+                    2000,
+                )
+                .await
+                .unwrap()
+                .get::<(String,)>()
+                .unwrap()
+                .0;
+            let interface = gio::DBusNodeInfo::for_xml(&xml)
+                .unwrap()
+                .lookup_interface("org.bluez.Agent1")
+                .unwrap();
+            for method in ["DisplayPasskey", "DisplayPinCode", "Cancel", "Release"] {
+                assert!(
+                    interface.lookup_method(method).is_some(),
+                    "missing {method}"
+                );
+            }
+            for method in [
+                "RequestPinCode",
+                "RequestPasskey",
+                "RequestConfirmation",
+                "RequestAuthorization",
+                "AuthorizeService",
+            ] {
+                assert!(
+                    interface.lookup_method(method).is_none(),
+                    "unexpected {method}"
+                );
+            }
+            let device = ObjectPath::try_from(DEVICE).unwrap();
+            for (method, args) in [
+                ("DisplayPasskey", (DEVICE, 42_u32, 2_u16).to_variant()),
+                ("DisplayPasskey", (&device, 42_u16, 2_u16).to_variant()),
+                ("DisplayPasskey", (&device, 42_u32, 2_u32).to_variant()),
+                ("DisplayPinCode", (&device, 42_u32).to_variant()),
+                ("DisplayPinCode", (DEVICE, "000042").to_variant()),
+                ("Cancel", (&device,).to_variant()),
+                ("Release", (true,).to_variant()),
+            ] {
+                let err = agent.call(&radio.service, method, args).await.unwrap_err();
+                assert!(err.matches(gio::DBusError::InvalidArgs), "{method}: {err}");
+            }
+            let reply = agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, 0))
+                .await
+                .unwrap();
+            assert_eq!(reply.get::<()>(), Some(()));
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (outcome, ()) = run_pairing(
+            client.pair(&keyboard, |_| {}, std::future::pending()),
+            exchange,
+        )
+        .await;
+        assert_eq!(outcome.unwrap().link, Link::Connected);
+    });
+}
+
+#[test]
 fn replacement_clears_the_code_without_retrying_on_the_new_service() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
