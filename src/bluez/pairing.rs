@@ -22,9 +22,15 @@ const INTERFACE: &str = r#"
 </node>"#;
 
 #[derive(Clone, Copy, PartialEq)]
+enum Challenge {
+    Legacy,
+    Number(u32),
+}
+
+#[derive(Clone, Copy, PartialEq)]
 enum Phase {
     Idle,
-    Pairing,
+    Pairing(Option<Challenge>),
     Released,
 }
 
@@ -35,20 +41,26 @@ struct Prompt {
 
 impl Prompt {
     fn receive(&self, target: &ObjectPath, method: &str, args: &Variant) -> bool {
-        match method {
-            "Cancel" if self.phase.get() == Phase::Pairing => {
+        match (method, self.phase.get()) {
+            ("Cancel", Phase::Pairing(_)) => {
                 self.phase.set(Phase::Idle);
                 (self.show)(None);
             }
-            "Cancel" => {}
-            "Release" => {
+            ("Cancel", _) => {}
+            ("Release", _) => {
                 self.phase.set(Phase::Released);
                 (self.show)(None);
             }
-            _ if self.phase.get() == Phase::Pairing => {
-                let Some(code) = code_for(target, method, args) else {
+            (_, Phase::Pairing(previous)) => {
+                let Some((code, challenge)) = code_for(target, method, args) else {
                     return false;
                 };
+                match previous {
+                    None => {}
+                    Some(Challenge::Number(n)) if challenge == Challenge::Number(n) => {}
+                    _ => return false,
+                }
+                self.phase.set(Phase::Pairing(Some(challenge)));
                 (self.show)(Some(code));
             }
             _ => return false,
@@ -57,19 +69,23 @@ impl Prompt {
     }
 }
 
-fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<Passkey> {
-    let (device, code) = match method {
+fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<(Passkey, Challenge)> {
+    let (device, code, challenge) = match method {
         "DisplayPasskey" => {
             let (device, value, entered) = message.get::<(ObjectPath, u32, u16)>()?;
-            (device, Passkey::number(value, entered)?)
+            (
+                device,
+                Passkey::number(value, entered)?,
+                Challenge::Number(value),
+            )
         }
         "DisplayPinCode" => {
             let (device, value) = message.get::<(ObjectPath, String)>()?;
-            (device, Passkey::pin(&value)?)
+            (device, Passkey::pin(&value)?, Challenge::Legacy)
         }
         _ => return None,
     };
-    (device == *path).then_some(code)
+    (device == *path).then_some((code, challenge))
 }
 
 impl Bluez {
@@ -189,7 +205,7 @@ impl Bluez {
         prompt: &Prompt,
         cancel: impl Future<Output = ()>,
     ) -> Result<(), Error> {
-        prompt.phase.set(Phase::Pairing);
+        prompt.phase.set(Phase::Pairing(None));
         let pair = self
             .call(&keyboard.path, DEVICE, "Pair", None, 90_000)
             .fuse();
