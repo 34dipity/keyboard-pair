@@ -88,6 +88,19 @@ fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<(Passk
     (device == *path).then_some((code, challenge))
 }
 
+fn cleanup(reply: Result<Variant, Error>) -> Result<(), Error> {
+    match reply {
+        Ok(_) => Ok(()),
+        Err(Error::Call(_, source))
+            if gio::DBusError::remote_error(&source).as_deref()
+                == Some("org.bluez.Error.DoesNotExist") =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
+}
+
 impl Bluez {
     fn export(
         &self,
@@ -187,7 +200,7 @@ impl Bluez {
             return result;
         }
         let removal = (agent,).to_variant();
-        let cleanup = self
+        let unregister = self
             .call(
                 "/org/bluez",
                 MANAGER,
@@ -196,7 +209,7 @@ impl Bluez {
                 CONTROL_MS,
             )
             .await;
-        finish(result, cleanup.map(|_| ()))
+        finish(result, cleanup(unregister))
     }
 
     async fn pair_active(
@@ -224,7 +237,7 @@ impl Bluez {
             let stop = self
                 .call(&keyboard.path, DEVICE, "CancelPairing", None, CONTROL_MS)
                 .await;
-            finish(result, stop.map(|_| ()))
+            finish(result, cleanup(stop))
         } else {
             result
         }
