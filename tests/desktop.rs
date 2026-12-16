@@ -60,6 +60,27 @@ fn staged_installation_resolves_the_same_executable_from_the_menu() {
             .is_file()
     );
     assert!(!install("target/no-such-executable").status.success());
+    let launch = Command::new("dbus-run-session")
+        .args([
+            "--",
+            "xvfb-run",
+            "-a",
+            "-e",
+            "/dev/stderr",
+            "just",
+            "_launch",
+        ])
+        .env("XDG_DATA_HOME", data)
+        .env("GDK_BACKEND", "x11")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", "invalid:")
+        .output()
+        .unwrap();
+    assert!(launch.status.success(), "{launch:?}");
+    assert!(
+        String::from_utf8_lossy(&launch.stdout)
+            .lines()
+            .any(|s| s == "Keyboard Pairing")
+    );
 }
 
 #[test]
