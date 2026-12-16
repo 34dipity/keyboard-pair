@@ -115,9 +115,12 @@ fn a_canceled_scan_never_starts_discovery() {
 fn failed_connections_cannot_become_success_after_an_unrelated_state_change() {
     use std::{cell::Cell, rc::Rc};
     for (kind, hint) in [
-        ("Failed", "Wake"),
-        ("NotReady", "Bluetooth settings"),
-        ("InProgress", "in progress"),
+        ("org.bluez.Error.Failed", "Wake"),
+        ("org.bluez.Error.NotReady", "Bluetooth settings"),
+        ("org.bluez.Error.InProgress", "in progress"),
+        ("org.freedesktop.DBus.Error.NoReply", "Connect"),
+        ("org.freedesktop.DBus.Error.AccessDenied", "Connect"),
+        ("org.bluez.Error.NotSupported", "Connect"),
     ] {
         run(async |bus| {
             let service = bus.bluez();
@@ -131,7 +134,7 @@ fn failed_connections_cannot_become_success_after_an_unrelated_state_change() {
                 "<method name='Connect'/>",
                 move |_, _, reply| {
                     connected.set(true);
-                    reply.return_dbus_error(&format!("org.bluez.Error.{kind}"), "123456");
+                    reply.return_dbus_error(kind, "123456");
                 },
             );
             let client = Bluez::on(bus.connection()).await.unwrap();
