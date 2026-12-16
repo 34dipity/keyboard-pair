@@ -8,6 +8,30 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn bus_closure_stops_a_pending_scan() {
+    run(async |bus| {
+        let service = bus.bluez();
+        support::adapter(&service);
+        inventory(&service, || devices(false, false));
+        let connection = bus.connection();
+        let client = Bluez::on(connection.clone()).await.unwrap();
+        let outcome = client
+            .scan(
+                gio::glib::timeout_future(std::time::Duration::from_secs(1)),
+                |_| {
+                    connection.close_sync(None::<&gio::Cancellable>).unwrap();
+                    Ok(false)
+                },
+            )
+            .await;
+        assert!(
+            matches!(outcome, Err(keyboard_pair::bluez::Error::ServiceLost)),
+            "lost the bus while scanning: {outcome:?}"
+        );
+    });
+}
+
+#[test]
 fn service_replacement_ends_discovery_and_requires_a_new_client() {
     use std::time::Duration;
     run(async |bus| {
