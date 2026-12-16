@@ -4,6 +4,22 @@ use gtk::prelude::*;
 use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+#[gtk::test]
+async fn retry_after_the_bluetooth_service_starts() {
+    let bus = Bus::start();
+    let window = open(&bus);
+    wait_for(|| label(&window, "Bluetooth is unavailable")).await;
+    let service = bus.bluez();
+    inventory(&service, || devices(false, false));
+    support::adapter(&service);
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "REALFORCE_1")).await;
+    assert!(!label(&window, "Bluetooth is unavailable"));
+    assert!(button(&window, "Pair").is_sensitive());
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
 fn widgets(root: &impl IsA<gtk::Widget>) -> Vec<gtk::Widget> {
     let mut next = root.first_child();
     let mut result = Vec::new();
