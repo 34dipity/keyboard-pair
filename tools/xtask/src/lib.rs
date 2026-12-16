@@ -16,6 +16,7 @@ enum Scenario {
 enum Status {
     Success,
     Failure(i32),
+    Timeout,
 }
 
 #[derive(Deserialize)]
@@ -30,6 +31,8 @@ enum Summary {
     Success,
     CaughtMutant,
     Unviable,
+    MissedMutant,
+    Timeout,
 }
 
 #[derive(Deserialize)]
@@ -48,11 +51,17 @@ struct Report {
 pub struct Counts {
     pub caught: usize,
     pub unviable: usize,
+    pub missed: usize,
+    pub timeouts: usize,
 }
 
 impl Counts {
     pub fn exit_code(&self) -> u8 {
-        0
+        match (self.timeouts, self.missed) {
+            (0, 0) => 0,
+            (0, _) => 2,
+            _ => 3,
+        }
     }
 }
 
@@ -81,7 +90,11 @@ impl Campaign {
     }
 
     pub fn total(&self) -> usize {
-        self.remaining.len() + self.counts.caught + self.counts.unviable
+        self.remaining.len()
+            + self.counts.caught
+            + self.counts.unviable
+            + self.counts.missed
+            + self.counts.timeouts
     }
 
     pub fn record(&mut self, report: &str, exit: u8) -> Result<(), String> {
@@ -118,6 +131,11 @@ impl Campaign {
             match (entry.summary, entry.phase_results.as_slice()) {
                 (Summary::CaughtMutant, [Build(Success), Test(Failure(101))]) => batch.caught += 1,
                 (Summary::Unviable, [Build(Failure(101))]) => batch.unviable += 1,
+                (Summary::MissedMutant, [Build(Success), Test(Success)]) => batch.missed += 1,
+                (
+                    Summary::Timeout,
+                    [Build(Status::Timeout)] | [Build(Success), Test(Status::Timeout)],
+                ) => batch.timeouts += 1,
                 _ => return Err(format!("Inconsistent phase results for {name}")),
             }
         }
@@ -127,6 +145,8 @@ impl Campaign {
         self.remaining.retain(|name| !names.contains(name));
         self.counts.caught += batch.caught;
         self.counts.unviable += batch.unviable;
+        self.counts.missed += batch.missed;
+        self.counts.timeouts += batch.timeouts;
         Ok(())
     }
 
@@ -134,7 +154,7 @@ impl Campaign {
         if let Some(missing) = self.remaining.first() {
             return Err(format!("Missing result for {missing}"));
         }
-        if self.counts.caught == 0 {
+        if self.counts.caught == 0 && self.counts.exit_code() == 0 {
             return Err("No viable mutants tested".into());
         }
         Ok(self.counts)
