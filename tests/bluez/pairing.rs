@@ -7,6 +7,44 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+#[test]
+fn accepts_only_the_selected_device_and_the_registered_service() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let visible = Rc::new(Cell::new(false));
+        let screen = visible.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            let other = bus.connection();
+            for (sender, message) in [
+                (&other, report(DEVICE, 10, 0)),
+                (
+                    &radio.service,
+                    report("/org/bluez/hci0/dev_00_11_22_33_44_56", 10, 0),
+                ),
+                (&radio.service, report(DEVICE, 1_000_000, 0)),
+                (&radio.service, report(DEVICE, 10, 7)),
+            ] {
+                assert!(agent.call(sender, "DisplayPasskey", message).await.is_err());
+                assert!(!visible.get());
+            }
+            pair.return_dbus_error("org.bluez.Error.AuthenticationFailed", "Bad pairing");
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(
+                &keyboard,
+                move |key| screen.set(key.is_some()),
+                std::future::pending()
+            ),
+            exchange
+        );
+        assert!(result.is_err());
+    });
+}
+
 struct Radio {
     service: DBusConnection,
     calls: mpsc::UnboundedReceiver<DBusMethodInvocation>,
