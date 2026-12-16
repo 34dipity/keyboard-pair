@@ -41,19 +41,9 @@ fn failed_connections_cannot_become_success_after_an_unrelated_state_change() {
 
 #[test]
 fn empty_status_suggests_a_scan_on_standard_error() {
-    use gio::glib::{prelude::*, variant::ObjectPath};
-    use std::collections::BTreeMap;
     run(async |bus| {
         let service = bus.bluez();
-        inventory(&service, || {
-            let adapter = ObjectPath::try_from(support::ADAPTER).unwrap();
-            let properties = BTreeMap::from([("Powered", true.to_variant())]);
-            (BTreeMap::from([(
-                adapter,
-                BTreeMap::from([("org.bluez.Adapter1", properties)]),
-            )]),)
-                .to_variant()
-        });
+        inventory(&service, support::empty_inventory);
         let mut command = bus.command();
         let result = gio::spawn_blocking(move || command.arg("status").output().unwrap())
             .await

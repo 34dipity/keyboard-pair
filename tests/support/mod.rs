@@ -134,6 +134,16 @@ pub fn inventory(conn: &DBusConnection, snapshot: impl Fn() -> Variant + 'static
     );
 }
 
+pub fn empty_inventory() -> Variant {
+    let adapter = ObjectPath::try_from(ADAPTER).unwrap();
+    let properties = BTreeMap::from([("Powered", true.to_variant())]);
+    (BTreeMap::from([(
+        adapter,
+        BTreeMap::from([("org.bluez.Adapter1", properties)]),
+    )]),)
+        .to_variant()
+}
+
 pub fn devices(paired: bool, connected: bool) -> Variant {
     devices_named("REALFORCE_1", paired, connected)
 }

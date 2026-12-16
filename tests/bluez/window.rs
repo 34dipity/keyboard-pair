@@ -251,6 +251,26 @@ fn open(bus: &Bus) -> gtk::Window {
 }
 
 #[gtk::test]
+async fn stopping_an_empty_scan_suggests_checking_pairing_mode() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    support::adapter(&service);
+    inventory(&service, support::empty_inventory);
+    let window = open(&bus);
+    wait_for(|| !label(&window, "Looking for")).await;
+    button(&window, "Scan").emit_clicked();
+    wait_for(|| label(&window, "Scanning")).await;
+    button(&window, "Stop").emit_clicked();
+    wait_for(|| !label(&window, "Scanning")).await;
+    assert!(label(
+        &window,
+        "No keyboards found. Check pairing mode and scan again."
+    ));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn scan_lists_keyboards_and_close_stops_discovery() {
     let bus = Bus::start();
     let service = bus.bluez();
@@ -275,6 +295,8 @@ async fn scan_lists_keyboards_and_close_stops_discovery() {
     wait_for(|| label(&window, "Scanning") && log.borrow().len() == 1).await;
     button(&window, "Stop").emit_clicked();
     wait_for(|| log.borrow().len() == 2 && !label(&window, "Scanning")).await;
+    assert!(!label(&window, "No keyboards found"));
+    assert!(label(&window, "Connected"));
     button(&window, "Scan").emit_clicked();
     wait_for(|| log.borrow().len() == 3).await;
     window.close();
