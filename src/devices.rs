@@ -189,6 +189,14 @@ fn is_keyboard(properties: &Properties) -> bool {
             .get("Class")
             .and_then(Variant::get::<u32>)
             .is_some_and(|class| class & 0x1f40 == 0x0540)
+        || (["Class", "Appearance", "Icon"]
+            .iter()
+            .all(|key| !properties.contains_key(*key))
+            && properties
+                .get("Name")
+                .and_then(Variant::str)
+                .and_then(realforce_slot)
+                .is_some())
 }
 
 #[cfg(test)]
