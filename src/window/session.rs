@@ -21,17 +21,6 @@ enum Action {
 type Sender = mpsc::UnboundedSender<Action>;
 type Actions = mpsc::UnboundedReceiver<Action>;
 
-async fn next_action(client: Option<&Bluez>, actions: &mut Actions) -> Result<Action, Error> {
-    let next = async { actions.next().await.unwrap_or(Action::Close) };
-    let Some(client) = client else {
-        return Ok(next.await);
-    };
-    select_biased! {
-        () = client.service_lost().fuse() => Err(Error::ServiceLost),
-        action = next.fuse() => Ok(action),
-    }
-}
-
 pub fn open(
     app: Option<&gtk::Application>,
     connect: impl AsyncFn() -> Result<Bluez, Error> + 'static,
@@ -75,12 +64,7 @@ pub fn open(
     view.message("Looking for saved keyboards…");
     window.present();
     glib::spawn_future_local(async move {
-        let load = async {
-            let client = connect().await?;
-            view.populate(client.inventory().await?, &send);
-            Ok(client)
-        };
-        let mut current = match gio::CancellableFuture::new(load, closing.clone()).await {
+        let mut current = match gio::CancellableFuture::new(connect(), closing.clone()).await {
             Ok(Ok(client)) => Some(client),
             Ok(Err(error)) => {
                 view.unavailable(&error);
@@ -95,7 +79,10 @@ pub fn open(
         loop {
             let action = match pending.take() {
                 Some(action) => action,
-                None => match next_action(current.as_ref(), &mut actions).await {
+                None => match view
+                    .next_action(current.as_ref(), &send, &mut actions)
+                    .await
+                {
                     Ok(action) => action,
                     Err(error) => {
                         view.unavailable(&error);
@@ -136,6 +123,24 @@ pub fn open(
 }
 
 impl View {
+    async fn next_action(
+        &self,
+        client: Option<&Bluez>,
+        send: &Sender,
+        actions: &mut Actions,
+    ) -> Result<Action, Error> {
+        let next = async { actions.next().await.unwrap_or(Action::Close) };
+        let Some(client) = client else {
+            return Ok(next.await);
+        };
+        client
+            .observe(next, |inventory| {
+                self.populate(inventory, send);
+                Ok(None)
+            })
+            .await
+    }
+
     async fn select(
         &self,
         client: &Bluez,
@@ -184,15 +189,20 @@ impl View {
     }
 
     fn unavailable(&self, error: &Error) {
+        self.visible.take();
         self.render(&[], |_| {});
         self.message(&error.to_string());
     }
 
     fn populate(&self, inventory: Inventory, send: &Sender) {
+        if self.visible.borrow().as_ref() == Some(&inventory.keyboards) {
+            return;
+        }
         let send = send.clone();
         self.render(&inventory.keyboards, move |keyboard| {
             let _ = send.unbounded_send(Action::Start(Task::Select(keyboard)));
         });
+        self.visible.replace(Some(inventory.keyboards));
     }
 
     async fn discover(

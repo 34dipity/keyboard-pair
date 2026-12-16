@@ -1,6 +1,5 @@
 use super::{Bluez, CONTROL_MS, Error, Inventory, finish};
 use futures::{FutureExt, StreamExt, channel::mpsc, pin_mut, select_biased};
-use gio::prelude::CancellableExtManual;
 use std::cell::RefCell;
 
 const ADAPTER: &str = "org.bluez.Adapter1";
@@ -24,6 +23,26 @@ impl Bluez {
                     .await?;
                 active.push(adapter);
             }
+            self.observe(until, |state| Ok(report(state)?.then_some(())))
+                .await
+        }
+        .await;
+        for adapter in active {
+            let stopped = self
+                .call(&adapter, ADAPTER, "StopDiscovery", None, CONTROL_MS)
+                .await
+                .map(|_| ());
+            result = finish(result, stopped);
+        }
+        result
+    }
+
+    pub(crate) async fn observe<T>(
+        &self,
+        until: impl Future<Output = T>,
+        mut report: impl FnMut(Inventory) -> Result<Option<T>, Error>,
+    ) -> Result<T, Error> {
+        let watch = async {
             let (tx, mut changes) = mpsc::channel(0);
             let tx = RefCell::new(tx);
             let _signals = self.connection.subscribe_to_signal(
@@ -46,27 +65,20 @@ impl Bluez {
             loop {
                 let view = self.inventory().await?;
                 if previous.as_ref() != Some(&view) {
-                    if report(view.clone())? {
-                        break;
+                    if let Some(done) = report(view.clone())? {
+                        return Ok(done);
                     }
                     previous = Some(view);
                 }
                 select_biased! {
-                    () = self.lost.future().fuse() => return Err(Error::ServiceLost),
-                    () = until => break,
+                    () = self.service_lost().fuse() => return Err(Error::ServiceLost),
                     _ = changes.next() => {}
                 }
             }
-            Ok(())
+        };
+        select_biased! {
+            done = until.fuse() => Ok(done),
+            result = watch.fuse() => result,
         }
-        .await;
-        for adapter in active {
-            let stopped = self
-                .call(&adapter, ADAPTER, "StopDiscovery", None, CONTROL_MS)
-                .await
-                .map(|_| ());
-            result = finish(result, stopped);
-        }
-        result
     }
 }

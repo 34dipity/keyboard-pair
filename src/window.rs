@@ -30,6 +30,7 @@ struct View {
     scan: gtk::Button,
     status: gtk::Label,
     list: gtk::ListBox,
+    visible: RefCell<Option<Vec<Keyboard>>>,
     actions: RefCell<Vec<(ObjectPath, gtk::Button)>>,
     guide: gtk::Label,
 }
@@ -81,6 +82,7 @@ impl View {
             title: heading("Bluetooth Keyboards"),
             scan: gtk::Button::with_mnemonic("_Scan"),
             status: text(""),
+            visible: RefCell::default(),
             actions: RefCell::default(),
             list: gtk::ListBox::builder()
                 .selection_mode(gtk::SelectionMode::None)
