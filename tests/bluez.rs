@@ -4,6 +4,37 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn reports_disabled_and_missing_adapters_before_waiting() {
+    use gio::glib::{Variant, prelude::*, variant::ObjectPath};
+    use std::collections::BTreeMap;
+    run(async |bus| {
+        let service = bus.bluez();
+        let present = std::rc::Rc::new(std::cell::Cell::new(false));
+        let flag = present.clone();
+        inventory(&service, move || {
+            let mut radios = BTreeMap::new();
+            if flag.get() {
+                let off = BTreeMap::from([("Powered", false.to_variant())]);
+                radios.insert(
+                    ObjectPath::try_from(support::ADAPTER).unwrap(),
+                    BTreeMap::from([("org.bluez.Adapter1", off)]),
+                );
+            }
+            Variant::from((radios,))
+        });
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        for (exists, text) in [(false, "No Bluetooth adapter"), (true, "Turn on Bluetooth")] {
+            present.set(exists);
+            let error = client
+                .scan(std::future::ready(()), |_| Ok(false))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains(text));
+        }
+    });
+}
+
+#[test]
 fn updates_from_signals_without_reprinting_unchanged_rows() {
     use gio::glib::prelude::*;
     use std::collections::BTreeMap;
