@@ -40,13 +40,28 @@ pub struct InvalidSnapshot;
 #[derive(Debug, Eq, PartialEq)]
 pub struct Inventory {
     pub keyboards: Vec<Keyboard>,
+    pub has_adapter: bool,
+    pub(crate) powered: Vec<ObjectPath>,
 }
 
 impl Inventory {
     pub fn decode(reply: &Variant) -> Result<Self, InvalidSnapshot> {
         let (objects,) = reply.get::<(Objects,)>().ok_or(InvalidSnapshot)?;
         let mut keyboards = Vec::new();
+        let mut powered = Vec::new();
+        let mut has_adapter = false;
         for (path, interfaces) in objects {
+            if let Some(adapter) = interfaces.get("org.bluez.Adapter1") {
+                has_adapter = true;
+                if adapter
+                    .get("Powered")
+                    .and_then(Variant::get::<bool>)
+                    .ok_or(InvalidSnapshot)?
+                {
+                    powered.push(path);
+                }
+                continue;
+            }
             let Some(props) = interfaces
                 .get("org.bluez.Device1")
                 .filter(|p| is_keyboard(p))
@@ -94,7 +109,11 @@ impl Inventory {
             });
         }
         keyboards.sort_by_cached_key(|k| (k.realforce_slot().is_none(), k.name.to_lowercase()));
-        Ok(Self { keyboards })
+        Ok(Self {
+            keyboards,
+            has_adapter,
+            powered,
+        })
     }
 }
 
