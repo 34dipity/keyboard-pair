@@ -169,7 +169,10 @@ impl View {
             .await;
         self.scan.set_label("_Scan");
         match result {
-            Err(error) => self.message(&error.to_string()),
+            Err(error) => {
+                self.message(&error.to_string());
+                return pending.filter(|action| matches!(action, Action::Close));
+            }
             Ok(()) if self.list.row_at_index(0).is_none() => {
                 self.message("No keyboards found. Check pairing mode and scan again.")
             }

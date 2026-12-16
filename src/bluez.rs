@@ -19,6 +19,8 @@ pub enum Error {
     NoRadio,
     #[error("Turn on Bluetooth in system settings and try again.")]
     PoweredOff,
+    #[error("Could not stop scanning. Check Bluetooth and select the keyboard again.")]
+    StopScan(#[source] glib::Error),
     #[error("{0} Cleanup failed. {1}")]
     Cleanup(Box<Error>, Box<Error>),
     #[error("Keyboard unavailable. Wake it up and scan again.")]
@@ -41,6 +43,9 @@ pub enum Error {
 
 impl Error {
     fn call(method: &'static str, source: glib::Error) -> Self {
+        if method == "StopDiscovery" {
+            return Self::StopScan(source);
+        }
         if method == "Pair"
             && (source.matches(gio::IOErrorEnum::TimedOut)
                 || source.matches(gio::DBusError::NoReply)
