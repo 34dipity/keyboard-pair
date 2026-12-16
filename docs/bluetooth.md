@@ -1,0 +1,65 @@
+# Bluetooth discovery and pairing
+
+## Find keyboards
+
+The client reads [managed objects](https://dbus.freedesktop.org/doc/dbus-specification.html#standard-interfaces-objectmanager) from BlueZ on the system bus.
+The client reads the inventory again when interfaces or properties change during a scan.
+The client refreshes the list only when the inventory changes.
+
+Each powered [adapter](https://bluez.readthedocs.io/en/latest/adapter-api/) can start a discovery session.
+The client stops only the sessions it started, including when a later adapter fails.
+A keyboard on an inactive adapter has no action in the window.
+
+[Device1](https://bluez.readthedocs.io/en/latest/device-api/) supplies the device path, the Bluetooth metadata, and the `Name` and `Alias` properties.
+The short identifier combines the adapter name with the last four hexadecimal digits of the device address.
+The full object path identifies the selected device during a request.
+The command rejects ambiguous names and identifiers.
+
+## Identify a keyboard
+
+The [Bluetooth Assigned Numbers](https://www.bluetooth.com/wp-content/uploads/Files/Specification/Assigned_Numbers.pdf) define the keyboard appearance as `0x03C1`.
+Section 2.8 defines the Class of Device format.
+The [Baseband Specification](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-61/out/en/br-edr-controller/baseband-specification.html) defines a 24-bit field.
+Keyboard Pairing checks the two low bits for zero and the major device class for Peripheral.
+It accepts the keyboard and combination keyboard categories in section 2.8.2.5.
+
+The app also accepts the BlueZ icon name `input-keyboard`.
+When all three hints are absent, the app recognizes the default names `REALFORCE_1` through `REALFORCE_4`.
+The app displays `Alias` when present and preserves `Name` for selection.
+A [custom pairing name](https://realforce.co.jp/support/manual/html/r3_pairing.html) can replace the default name on the keyboard.
+
+The [battery interface](https://bluez.readthedocs.io/en/latest/battery-api/) reports a percentage as a byte.
+The app omits the charge if the property is absent or exceeds 100.
+
+## Code entry
+
+The app registers a [BlueZ agent](https://bluez.readthedocs.io/en/latest/agent-api/) with the `DisplayOnly` capability on the connection that calls `Pair`.
+The desktop keeps its default agent.
+The app accepts display requests from the original BlueZ connection for the selected keyboard.
+
+`DisplayPasskey` takes an object path, a 32-bit unsigned passkey, and a 16-bit unsigned count.
+The app displays six decimal digits and accepts counts from zero through six.
+The count can fall when the user corrects an entry.
+The app rejects a different code during entry.
+
+`DisplayPinCode` takes an object path and a string.
+The app accepts one six-digit PIN and shows no entry count.
+Both display methods return an empty reply.
+
+`Cancel` clears the code while the client waits for the outcome of `Pair`.
+`Release` clears the code and ends the registration.
+The client also clears the code on completion, cancellation, and [service loss](adr/end-pairing-when-bluez-restarts.md).
+
+## Reconnect a saved keyboard
+
+The [BlueZ 5.72 device properties](https://manpages.ubuntu.com/manpages/noble/man5/org.bluez.Device.5.html) distinguish pairing, bonding, and the active connection.
+The client checks `Paired` and `Bonded` before calling `Pair`.
+A saved keyboard can reconnect through `Connect`.
+The app reads `Connected` again before reporting success, even if BlueZ reports `AlreadyConnected`.
+The client leaves device removal and trust settings to the desktop.
+
+## Check the behavior
+
+Run `mise x -- just test` to exercise the [device rules](../src/devices.rs) and [six-digit codes](../src/passkey.rs).
+The [private bus tests](../tests/bluez/pairing.rs) inspect the exported agent, send requests with valid and invalid argument types, and check cleanup.
+The [window tests](../tests/bluez/window.rs) exercise pairing, reconnection, and service replacement without a physical radio.
