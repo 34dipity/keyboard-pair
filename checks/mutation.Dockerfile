@@ -16,9 +16,12 @@ WORKDIR /work
 RUN useradd --create-home --uid "$uid" tester && chown tester /work
 USER tester
 COPY --chown=tester Cargo.toml Cargo.lock ./
-RUN mkdir src && touch src/main.rs src/lib.rs && cargo fetch --locked
+COPY --chown=tester tools/xtask/Cargo.toml tools/xtask/
+RUN mkdir -p src tools/xtask/src && touch src/main.rs src/lib.rs tools/xtask/src/main.rs && cargo fetch --locked
 ENV CARGO_NET_OFFLINE=true GDK_BACKEND=x11 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory GIO_USE_VFS=local
 COPY --chown=tester src/ src/
 COPY --chown=tester tests/ tests/
+COPY --chown=tester tools/xtask/src/ tools/xtask/src/
+COPY --chown=tester tools/xtask/tests/ tools/xtask/tests/
 COPY --chown=tester data/ data/
 COPY --chown=tester justfile ./

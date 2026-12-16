@@ -1,3 +1,7 @@
+[workspace]
+members = ["tools/xtask"]
+resolver = "3"
+
 [package]
 name = "keyboard-pair"
 edition = "2024"

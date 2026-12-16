@@ -83,7 +83,7 @@ fn mutations() -> Result<u8> {
         eprintln!("Mutation inventory failed: {}", list.status);
         return status_code(list.status);
     }
-    let mut campaign = Campaign::from_list(std::str::from_utf8(&list.stdout)?)?;
+    let mut campaign = Campaign::for_workspace(std::str::from_utf8(&list.stdout)?)?;
     let total = campaign.total();
     let shards = total.div_ceil(BATCH_SIZE);
     let time = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();

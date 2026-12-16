@@ -1,9 +1,10 @@
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 struct Mutant {
     name: String,
+    package: String,
 }
 
 #[derive(Deserialize)]
@@ -66,17 +67,29 @@ impl Counts {
 }
 
 pub struct Campaign {
-    remaining: BTreeSet<String>,
+    remaining: BTreeMap<String, String>,
     counts: Counts,
 }
 
 impl Campaign {
-    pub fn from_list(list: &str) -> Result<Self, String> {
+    pub fn for_workspace(list: &str) -> Result<Self, String> {
+        let campaign = Self::from_list(list)?;
+        for package in ["keyboard-pair", env!("CARGO_PKG_NAME")] {
+            if !campaign.remaining.values().any(|value| value == package) {
+                return Err(format!("No mutation candidates for {package}"));
+            }
+        }
+        Ok(campaign)
+    }
+
+    fn from_list(list: &str) -> Result<Self, String> {
         let mutations: Vec<Mutant> =
             serde_json::from_str(list).map_err(|e| format!("Invalid mutant list: {e}"))?;
-        let mut remaining = BTreeSet::new();
+        let mut remaining = BTreeMap::new();
         for mutant in mutations {
-            if mutant.name.trim().is_empty() || !remaining.insert(mutant.name) {
+            if mutant.name.trim().is_empty()
+                || remaining.insert(mutant.name, mutant.package).is_some()
+            {
                 return Err("Missing or duplicate mutant name".into());
             }
         }
@@ -122,10 +135,10 @@ impl Campaign {
         let mut batch = Counts::default();
         let mut names = BTreeSet::new();
         for entry in entries {
-            let Scenario::Mutant(Mutant { name }) = entry.scenario else {
+            let Scenario::Mutant(Mutant { name, package }) = entry.scenario else {
                 return Err("Repeated baseline".into());
             };
-            if !self.remaining.contains(&name) || !names.insert(name.clone()) {
+            if self.remaining.get(&name) != Some(&package) || !names.insert(name.clone()) {
                 return Err(format!("Unknown or repeated mutant: {name}"));
             }
             match (entry.summary, entry.phase_results.as_slice()) {
@@ -142,7 +155,7 @@ impl Campaign {
         if names.is_empty() || exit != batch.exit_code() {
             return Err(format!("Incomplete shard or inconsistent exit code {exit}"));
         }
-        self.remaining.retain(|name| !names.contains(name));
+        self.remaining.retain(|name, _| !names.contains(name));
         self.counts.caught += batch.caught;
         self.counts.unviable += batch.unviable;
         self.counts.missed += batch.missed;
@@ -151,7 +164,7 @@ impl Campaign {
     }
 
     pub fn finish(self) -> Result<Counts, String> {
-        if let Some(missing) = self.remaining.first() {
+        if let Some((missing, _)) = self.remaining.first_key_value() {
             return Err(format!("Missing result for {missing}"));
         }
         if self.counts.caught == 0 && self.counts.exit_code() == 0 {

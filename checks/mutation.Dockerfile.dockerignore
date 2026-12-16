@@ -4,6 +4,9 @@
 !justfile
 !src/
 !tests/
+!tools/xtask/Cargo.toml
+!tools/xtask/src/
+!tools/xtask/tests/
 !data/
 !target/tool-downloads/cargo-mutants-x86_64-unknown-linux-gnu.tar.gz
 !target/tool-downloads/just-1.59.0-x86_64-unknown-linux-musl.tar.gz
