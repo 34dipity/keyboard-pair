@@ -8,6 +8,46 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn release_hides_the_code_and_skips_duplicate_unregistration() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let visible = Rc::new(Cell::new(false));
+        let screen = visible.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 1))
+                .await
+                .unwrap();
+            agent
+                .call(&radio.service, "Release", ().to_variant())
+                .await
+                .unwrap();
+            assert!(!visible.get());
+            assert!(
+                agent
+                    .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 2))
+                    .await
+                    .is_err()
+            );
+            pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
+        };
+        let (result, ()) = join!(
+            client.pair(
+                &keyboard,
+                move |key| screen.set(key.is_some()),
+                std::future::pending()
+            ),
+            exchange
+        );
+        assert!(result.is_err());
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
 fn dismiss_only_on_a_bluez_request_and_keep_waiting_for_the_outcome() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
