@@ -199,6 +199,30 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn slot_without_a_class_is_visible_unless_another_device_type_is_known() {
+        let mut props = BTreeMap::from([("Name".to_owned(), "REALFORCE_2".to_variant())]);
+        assert!(is_keyboard(&props));
+        for (kind, value) in [
+            ("Class", 0x0580_u32.to_variant()),
+            ("Appearance", 0x03c2_u16.to_variant()),
+            ("Icon", "input-mouse".to_variant()),
+        ] {
+            props.insert(kind.into(), value);
+            assert!(!is_keyboard(&props));
+            props.remove(kind);
+        }
+        for name in [
+            "REALFORCE_0",
+            "REALFORCE_5",
+            "REALFORCE_Mouse",
+            "Bluetooth Keyboard",
+        ] {
+            props.insert("Name".into(), name.to_variant());
+            assert!(!is_keyboard(&props));
+        }
+    }
+
+    #[test]
     fn renamed_slot_keeps_its_priority_and_both_search_terms() {
         let reply = snapshot(&[
             ("00_01", "REALFORCE_1", true, true),
