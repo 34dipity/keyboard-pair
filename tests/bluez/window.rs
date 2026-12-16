@@ -5,6 +5,33 @@ use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[gtk::test]
+async fn connect_saved_keyboard_without_new_pairing_or_a_code() {
+    let bus = Bus::start();
+    let service = bus.bluez();
+    let connected = Rc::new(std::cell::Cell::new(false));
+    let active = connected.clone();
+    inventory(&service, move || devices(true, active.get()));
+    support::serve(
+        &service,
+        support::DEVICE,
+        "org.bluez.Device1",
+        "<method name='Connect'/>",
+        move |_, _, reply| {
+            connected.set(true);
+            reply.return_value(None);
+        },
+    );
+    let window = open(&bus);
+    wait_for(|| label(&window, "Paired")).await;
+    button(&window, "Connect").emit_clicked();
+    wait_for(|| label(&window, "Connected")).await;
+    assert!(!label(&window, "Enter"));
+    assert!(!label(&window, "Paired"));
+    window.close();
+    wait_for(|| !window.is_visible()).await;
+}
+
+#[gtk::test]
 async fn retry_after_the_bluetooth_service_starts() {
     let bus = Bus::start();
     let window = open(&bus);
