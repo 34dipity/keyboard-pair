@@ -20,6 +20,11 @@ Keep a scan failure visible until the user can retry.
 Keep Scan available to refresh the list.
 
 Use short [labels](https://developer.gnome.org/hig/guidelines/writing-style.html) and give each action a descriptive [name for screen readers](https://developer.gnome.org/hig/guidelines/accessibility.html).
+Include the action, keyboard name, and short identifier in the name that the screen reader announces.
+[GTK 4.14.5](https://github.com/GNOME/gtk/blob/4.14.5/gtk/gtkbutton.c#L792-L807) links the button to its visible caption.
+The link [takes precedence](https://github.com/GNOME/gtk/blob/4.14.5/gtk/gtkatcontext.c#L1197-L1230) over the `Label` property.
+[Reset the link](https://docs.gtk.org/gtk4/method.Accessible.reset_relation.html) so a screen reader can distinguish buttons with the same caption.
+
 Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) and a mouse throughout pairing.
 Keep focus visible when the list changes.
 Use black and white with size and weight to distinguish headings, controls, and the code.
