@@ -6,6 +6,37 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn terminal_scan_lists_each_keyboard_once_and_stops_discovery() {
+    run(async |bus| {
+        let service = bus.bluez();
+        let trace = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let actions = trace.clone();
+        support::serve(
+            &service,
+            support::ADAPTER,
+            "org.bluez.Adapter1",
+            "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
+            move |method, _, request| {
+                actions.borrow_mut().push(method.to_owned());
+                request.return_value(None);
+            },
+        );
+        inventory(&service, || devices(false, false));
+        let mut command = bus.command();
+        let output = gio::spawn_blocking(move || command.args(["scan", "1"]).output().unwrap())
+            .await
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.stdout, b"REALFORCE_1    hci0/4455    Available\n");
+        assert_eq!(*trace.borrow(), ["StartDiscovery", "StopDiscovery"]);
+    });
+}
+
+#[test]
 fn reports_disabled_and_missing_adapters_before_waiting() {
     use gio::glib::{prelude::*, variant::ObjectPath};
     use std::collections::BTreeMap;
