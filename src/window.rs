@@ -49,6 +49,22 @@ fn heading(value: &str) -> gtk::Label {
     title
 }
 
+fn action_row(page: &gtk::ScrolledWindow) -> gtk::Box {
+    let row = gtk::Box::new(Orientation::Horizontal, 12);
+    page.hadjustment()
+        .bind_property("page-size", &row, "orientation")
+        .transform_to(|_, width: f64| {
+            Some(if width < 420.0 {
+                Orientation::Vertical
+            } else {
+                Orientation::Horizontal
+            })
+        })
+        .sync_create()
+        .build();
+    row
+}
+
 impl View {
     fn new() -> Self {
         static STYLE: std::sync::Once = std::sync::Once::new();
@@ -89,7 +105,7 @@ impl View {
         page.set_margin_end(24);
         page.set_margin_top(24);
         page.set_margin_bottom(24);
-        let header = gtk::Box::new(Orientation::Horizontal, 16);
+        let header = action_row(&view.browse);
         view.title.set_hexpand(true);
         view.title.add_css_class("title-1");
         header.append(&view.title);
@@ -135,7 +151,7 @@ impl View {
                 .selectable(false)
                 .focusable(false)
                 .build();
-            let line = gtk::Box::new(Orientation::Horizontal, 12);
+            let line = action_row(&self.browse);
             let info = gtk::Box::new(Orientation::Vertical, 5);
             info.set_hexpand(true);
             let name = text(&keyboard.name);
