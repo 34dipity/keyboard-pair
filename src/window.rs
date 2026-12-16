@@ -170,6 +170,7 @@ impl View {
                 let button = gtk::Button::with_label(action);
                 button.set_valign(gtk::Align::Center);
                 let label = format!("{action} {} {}", keyboard.name, keyboard.id);
+                button.reset_relation(gtk::AccessibleRelation::LabelledBy);
                 button.update_property(&[gtk::accessible::Property::Label(&label)]);
                 let select = select.clone();
                 let chosen = keyboard.clone();
