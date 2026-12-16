@@ -1,4 +1,4 @@
-use futures::{FutureExt, future::FusedFuture, select_biased};
+use futures::{FutureExt, StreamExt, future::FusedFuture, select_biased};
 use gio::glib;
 use keyboard_pair::{
     bluez::{Bluez, Error as BluetoothError},
@@ -105,8 +105,11 @@ async fn pair(name: &str) -> Result<(), Error> {
         inventory = search(&client, 60, Some(name)).await?;
     }
     let keyboard = inventory.find(name)?.ok_or(BluetoothError::Missing)?;
+    let mut signals = interrupts();
     if keyboard.link != Link::Available {
-        return print_keyboards(&[client.pair(keyboard, |_| {}, interrupted()).await?]);
+        return print_keyboards(&[client
+            .pair(keyboard, |_| {}, signals.next().map(drop))
+            .await?]);
     }
     if !io::stderr().is_terminal() {
         return Err(Error::NoTerminal);
@@ -144,7 +147,7 @@ async fn pair(name: &str) -> Result<(), Error> {
     let cancel = async {
         select_biased! {
             () = write_error.fuse() => (),
-            () = interrupted().fuse() => (),
+            _ = signals.next().fuse() => (),
         }
     };
     let result = client.pair(keyboard, show, cancel).await;
@@ -154,9 +157,9 @@ async fn pair(name: &str) -> Result<(), Error> {
     print_keyboards(&[result?])
 }
 
-async fn interrupted() {
+fn interrupts() -> impl futures::Stream<Item = ()> + Unpin {
     let signals = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
-    futures::future::select_all(signals.map(glib_unix::signal_future)).await;
+    futures::stream::select_all(signals.map(glib_unix::signal_stream))
 }
 
 async fn scan(seconds: u64) -> Result<(), Error> {
@@ -166,7 +169,8 @@ async fn scan(seconds: u64) -> Result<(), Error> {
 }
 
 async fn search(client: &Bluez, seconds: u64, query: Option<&str>) -> Result<Inventory, Error> {
-    let mut cancel = Box::pin(interrupted().fuse());
+    let mut signals = interrupts();
+    let mut cancel = Box::pin(signals.next().fuse());
     if cancel.as_mut().now_or_never().is_some() {
         return Err(Error::Interrupted);
     }
@@ -174,7 +178,7 @@ async fn search(client: &Bluez, seconds: u64, query: Option<&str>) -> Result<Inv
     writeln!(io::stderr(), "Scanning for keyboards…")?;
     let deadline = async {
         select_biased! {
-            () = cancel => (),
+            _ = cancel => (),
             () = glib::timeout_future(Duration::from_secs(seconds)).fuse() => (),
         }
     };
