@@ -1,6 +1,88 @@
 use super::View;
 use gtk::prelude::*;
 
+use super::prompt::Prompt;
+use crate::passkey::Passkey;
+
+async fn painted(window: &gtk::Window, name: &str) {
+    use gio::glib;
+    use std::{cell::Cell, time::Duration};
+    let (ready, wait) = futures::channel::oneshot::channel();
+    let sender = Cell::new(Some(ready));
+    let drawing = Cell::new(false);
+    window.add_tick_callback(move |_, _| {
+        if drawing.replace(true) {
+            let _ = sender.take().unwrap().send(());
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+    glib::future_with_timeout(Duration::from_secs(3), wait)
+        .await
+        .unwrap()
+        .unwrap();
+    if let Some(dir) = std::env::var_os("KEYBOARD_PAIR_SCREENSHOTS") {
+        let frame = gtk::WidgetPaintable::new(Some(window));
+        let snapshot = gtk::Snapshot::new();
+        frame.snapshot(
+            &snapshot,
+            f64::from(window.width()),
+            f64::from(window.height()),
+        );
+        let node = snapshot.to_node().unwrap();
+        let texture = window.renderer().unwrap().render_texture(&node, None);
+        texture
+            .save_to_png(std::path::Path::new(&dir).join(format!("{name}.png")))
+            .unwrap();
+    }
+}
+
+fn font(widget: &gtk::Label) -> i32 {
+    widget.pango_context().font_description().unwrap().size()
+}
+
+#[gtk::test]
+async fn appearance_keeps_the_code_prominent_and_readable_at_two_widths() {
+    let mut colors = Vec::new();
+    let mut sizes = Vec::new();
+    for width in [508, 360] {
+        let view = View::new();
+        let target = keyboard(1, Link::Available);
+        let mut travel = keyboard(2, Link::Saved);
+        travel.name = "Travel Keyboard".into();
+        view.render(&[target.clone(), travel], |_| {});
+        view.window.set_default_size(width, 440);
+        view.window.present();
+        painted(&view.window, &format!("devices-{width}")).await;
+        assert!(view.window.width() <= width);
+        colors.push((view.title.color(), gtk::gdk::RGBA::BLACK));
+        colors.push((view.scan.color(), gtk::gdk::RGBA::WHITE));
+        let panel = Prompt::new(&target);
+        view.window.set_child(Some(&panel.page));
+        panel.display(Passkey::number(21743, 2));
+        painted(&view.window, &format!("passkey-{width}")).await;
+        let digits = descendants(&panel.page)
+            .into_iter()
+            .filter_map(|w| w.downcast::<gtk::Label>().ok())
+            .find(|l| l.text() == "021743")
+            .unwrap();
+        assert_eq!(digits.layout().line_count(), 1);
+        assert!(!digits.layout().is_ellipsized());
+        assert!(digits.layout().pixel_size().0 <= digits.width());
+        sizes.push((font(&digits), font(&view.guide)));
+        colors.push((digits.color(), gtk::gdk::RGBA::WHITE));
+        assert!(view.window.width() <= width);
+        view.window.destroy();
+    }
+    for (code, body) in sizes {
+        assert!(code >= body * 2, "Code font {code} vs body {body}");
+    }
+    for (actual, expected) in colors {
+        assert_eq!(actual, expected);
+    }
+}
+
 #[gtk::test]
 fn empty_list_offers_a_way_to_find_keyboards() {
     let view = View::new();
