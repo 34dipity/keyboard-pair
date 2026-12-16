@@ -31,8 +31,33 @@ pub enum Error {
     Unavailable(#[source] glib::Error),
     #[error("Bluetooth could not complete {0}. Try again.")]
     Call(&'static str, #[source] glib::Error),
+    #[error("{0}")]
+    Pairing(&'static str, #[source] glib::Error),
     #[error(transparent)]
     Invalid(#[from] InvalidSnapshot),
+}
+
+impl Error {
+    fn call(method: &'static str, source: glib::Error) -> Self {
+        let name = gio::DBusError::remote_error(&source);
+        let message = match (method, name.as_deref()) {
+            ("Pair", Some("org.bluez.Error.AuthenticationFailed")) => {
+                "Pairing failed. Try again, type all six digits, and press Enter."
+            }
+            ("Pair", Some("org.bluez.Error.AuthenticationRejected")) => {
+                "Pairing declined. Put the keyboard in pairing mode and try again."
+            }
+            ("Pair", Some("org.bluez.Error.AuthenticationTimeout")) => {
+                "Pairing timed out. Put the keyboard in pairing mode and try again."
+            }
+            ("Pair", Some("org.bluez.Error.AuthenticationCanceled")) => "Pairing canceled.",
+            ("Pair", Some("org.bluez.Error.ConnectionAttemptFailed")) => {
+                "Could not reach the keyboard. Wake it up and scan again."
+            }
+            _ => return Self::Call(method, source),
+        };
+        Self::Pairing(message, source)
+    }
 }
 
 pub struct Bluez {
@@ -131,7 +156,7 @@ impl Bluez {
                 timeout,
             )
             .await
-            .map_err(|source| Error::Call(method, source))
+            .map_err(|source| Error::call(method, source))
     }
 
     pub async fn inventory(&self) -> Result<Inventory, Error> {
