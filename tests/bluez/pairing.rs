@@ -8,6 +8,52 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn a_missing_keyboard_needs_a_terminal_before_scanning() {
+    run(async |bus| {
+        let service = bus.bluez();
+        inventory(&service, support::empty_inventory);
+        let mut command = bus.command();
+        let output =
+            gio::spawn_blocking(move || command.args(["pair", "Travel Keys"]).output().unwrap())
+                .await
+                .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let message = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            message.contains("terminal") && message.contains("gui"),
+            "{message}"
+        );
+        assert!(!message.contains("Scanning"));
+    });
+}
+
+#[test]
+fn a_missing_keyboard_gets_the_generic_pairing_hint_without_slot_keys() {
+    run(async |bus| {
+        let service = bus.bluez();
+        support::adapter(&service);
+        let first = Cell::new(true);
+        inventory(&service, move || {
+            if first.replace(false) {
+                support::empty_inventory()
+            } else {
+                devices_named("Travel Keys", true, true)
+            }
+        });
+        let mut command = bus.terminal("Travel Keys");
+        let output = gio::spawn_blocking(move || command.output().unwrap())
+            .await
+            .unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "{text}");
+        assert!(text.contains("Put the keyboard in pairing mode."), "{text}");
+        assert!(!text.contains("Fn+") && !text.contains("PIN"));
+        assert!(text.contains("Travel Keys    hci0/4455    Connected"));
+    });
+}
+
+#[test]
 fn saved_choice_requires_a_current_bond_on_an_active_adapter() {
     use keyboard_pair::bluez::Error;
     use std::collections::BTreeMap;
