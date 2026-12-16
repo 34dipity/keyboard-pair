@@ -95,7 +95,9 @@ fn every_candidate_has_one_result_after_a_passing_baseline() {
     assert_eq!(run.total(), 3);
     run.record(&report(&[baseline(), caught("a"), unviable("b")]), 0)
         .unwrap();
+    assert_eq!(run.total(), 3);
     run.record(&report(&[baseline(), caught("c")]), 0).unwrap();
+    assert_eq!(run.total(), 3);
     let counts = run.finish().unwrap();
     assert_eq!(counts.caught, 2);
     assert_eq!(counts.unviable, 1);
@@ -125,6 +127,32 @@ fn reject_empty_duplicate_incomplete_and_foreign_results() {
     assert!(
         run.record(&report(&[baseline(), unviable("a")]), 0)
             .is_err()
+    );
+}
+
+#[test]
+fn a_rejected_batch_cannot_consume_names_or_increase_counts() {
+    let mut run = Campaign::from_list(&inventory(&["a", "b"])).unwrap();
+    for rejected in [
+        report(&[baseline(), caught("a"), caught("unknown")]),
+        report(&[baseline(), unviable("a"), caught("a")]),
+        report(&[baseline(), caught("a"), baseline()]),
+        String::from("{"),
+    ] {
+        assert!(run.record(&rejected, 0).is_err());
+        assert_eq!(run.total(), 2);
+    }
+    run.record(&report(&[baseline(), caught("a"), caught("b")]), 0)
+        .unwrap();
+    let counts = run.finish().unwrap();
+    assert_eq!(
+        (
+            counts.caught,
+            counts.unviable,
+            counts.missed,
+            counts.timeouts
+        ),
+        (2, 0, 0, 0)
     );
 }
 
