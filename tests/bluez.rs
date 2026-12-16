@@ -8,6 +8,38 @@ use keyboard_pair::{bluez::Bluez, devices::Link};
 use support::{devices, inventory, run};
 
 #[test]
+fn failed_connections_cannot_become_success_after_an_unrelated_state_change() {
+    use std::{cell::Cell, rc::Rc};
+    for (kind, hint) in [
+        ("Failed", "Wake"),
+        ("NotReady", "Bluetooth settings"),
+        ("InProgress", "in progress"),
+    ] {
+        run(async |bus| {
+            let service = bus.bluez();
+            let connected = Rc::new(Cell::new(false));
+            let state = connected.clone();
+            inventory(&service, move || devices(true, state.get()));
+            support::serve(
+                &service,
+                support::DEVICE,
+                "org.bluez.Device1",
+                "<method name='Connect'/>",
+                move |_, _, reply| {
+                    connected.set(true);
+                    reply.return_dbus_error(&format!("org.bluez.Error.{kind}"), "123456");
+                },
+            );
+            let client = Bluez::on(bus.connection()).await.unwrap();
+            let saved = client.inventory().await.unwrap().keyboards.remove(0);
+            let message = client.connect(&saved).await.unwrap_err().to_string();
+            assert!(message.contains(hint), "Connect failure {kind}: {message}");
+            assert!(!message.contains("123456"));
+        });
+    }
+}
+
+#[test]
 fn empty_status_suggests_a_scan_on_standard_error() {
     use gio::glib::{prelude::*, variant::ObjectPath};
     use std::collections::BTreeMap;
