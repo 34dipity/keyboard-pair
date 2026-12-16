@@ -25,6 +25,21 @@ pub fn open(
     let window = view.window.clone();
     window.set_application(app);
     let (send, mut actions) = mpsc::unbounded();
+    let keys = gtk::EventControllerKey::new();
+    keys.set_name(Some("Keyboard Pairing"));
+    let shortcuts = send.clone();
+    keys.connect_key_pressed(move |_, key, _, modifiers| {
+        use gtk::gdk::{Key, ModifierType};
+        let action = match (key, modifiers & gtk::accelerator_get_default_mod_mask()) {
+            (Key::w, ModifierType::CONTROL_MASK) => Action::Close,
+            (Key::r, ModifierType::CONTROL_MASK) => Action::Scan,
+            (Key::Escape, m) if m.is_empty() => Action::Cancel,
+            _ => return glib::Propagation::Proceed,
+        };
+        let _ = shortcuts.unbounded_send(action);
+        glib::Propagation::Stop
+    });
+    window.add_controller(keys);
     let close = send.clone();
     window.connect_close_request(move |_| {
         let _ = close.unbounded_send(Action::Close);
@@ -48,8 +63,10 @@ pub fn open(
                 Some(action) => action,
                 None => actions.next().await.unwrap_or(Action::Close),
             };
-            if matches!(action, Action::Close) {
-                break;
+            match action {
+                Action::Close => break,
+                Action::Cancel => continue,
+                _ => {}
             }
             let client = match connect().await {
                 Ok(client) => client,
@@ -59,8 +76,7 @@ pub fn open(
                 }
             };
             match action {
-                Action::Close => break,
-                Action::Cancel => continue,
+                Action::Close | Action::Cancel => continue,
                 Action::Scan => pending = view.discover(&client, &send, &mut actions).await,
                 Action::Select(keyboard) => {
                     if !view.select(&client, &keyboard, &send, &mut actions).await {
@@ -159,6 +175,6 @@ impl View {
             }
             Ok(()) => self.message(""),
         }
-        pending.filter(|action| !matches!(action, Action::Scan))
+        pending.filter(|action| !matches!(action, Action::Scan | Action::Cancel))
     }
 }
