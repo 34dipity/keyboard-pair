@@ -64,7 +64,7 @@ pub fn open(
     window.present();
     glib::spawn_future_local(async move {
         let load = async { connect().await?.inventory().await };
-        match gio::CancellableFuture::new(load, closing).await {
+        match gio::CancellableFuture::new(load, closing.clone()).await {
             Ok(Ok(inventory)) => view.populate(inventory, &send),
             Ok(Err(error)) => view.message(&error.to_string()),
             Err(_) => {
@@ -83,9 +83,10 @@ pub fn open(
                 Action::Cancel => continue,
                 _ => {}
             }
-            let client = match connect().await {
-                Ok(client) => client,
-                Err(error) => {
+            let client = match gio::CancellableFuture::new(connect(), closing.clone()).await {
+                Err(_) => break,
+                Ok(Ok(client)) => client,
+                Ok(Err(error)) => {
                     view.message(&error.to_string());
                     continue;
                 }
