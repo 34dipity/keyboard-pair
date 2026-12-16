@@ -100,8 +100,7 @@ pub fn open(
                 Task::Scan => match gio::CancellableFuture::new(connect(), closing.clone()).await {
                     Err(_) => break,
                     Ok(Ok(client)) => {
-                        pending = view.discover(&client, &send, &mut actions).await;
-                        current = Some(client);
+                        (current, pending) = view.discover(client, &send, &mut actions).await;
                     }
                     Ok(Err(error)) => {
                         view.unavailable(&error);
@@ -207,10 +206,10 @@ impl View {
 
     async fn discover(
         &self,
-        client: &Bluez,
+        client: Bluez,
         send: &Sender,
         actions: &mut Actions,
-    ) -> Option<Action> {
+    ) -> (Option<Bluez>, Option<Action>) {
         self.scan.set_label("_Stop");
         self.message("Scanning for keyboards…");
         let mut pending = None;
@@ -230,18 +229,26 @@ impl View {
         self.scan.set_label("_Scan");
         match result {
             Err(error) => {
-                if matches!(error, Error::StopScan(_)) {
+                let keep = if matches!(error, Error::StopScan(_)) {
                     self.message(&error.to_string());
+                    Some(client)
                 } else {
                     self.unavailable(&error);
-                }
-                return pending.filter(|action| matches!(action, Action::Close));
+                    None
+                };
+                return (
+                    keep,
+                    pending.filter(|action| matches!(action, Action::Close)),
+                );
             }
             Ok(()) if self.list.row_at_index(0).is_none() => {
                 self.message("No keyboards found. Check pairing mode and scan again.")
             }
             Ok(()) => self.message(""),
         }
-        pending.filter(|action| !matches!(action, Action::Start(Task::Scan) | Action::Cancel))
+        (
+            Some(client),
+            pending.filter(|action| !matches!(action, Action::Start(Task::Scan) | Action::Cancel)),
+        )
     }
 }
