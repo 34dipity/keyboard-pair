@@ -314,12 +314,14 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
 
 #[test]
 fn interrupt_stops_only_the_active_scan() {
-    for args in [&["scan"][..], &["scan", "3"]] {
-        check_scan_interrupt(args);
+    for signal in ["-INT", "-TERM", "-HUP"] {
+        for args in [&["scan"][..], &["scan", "3"]] {
+            check_scan_interrupt(args, signal);
+        }
     }
 }
 
-fn check_scan_interrupt(args: &[&str]) {
+fn check_scan_interrupt(args: &[&str], interrupt: &str) {
     use futures::{FutureExt, pin_mut, select_biased};
     use std::cell::RefCell;
     use std::process::{Command, Stdio};
@@ -358,10 +360,17 @@ fn check_scan_interrupt(args: &[&str]) {
             request = started.fuse() => request.unwrap(),
             status = exit => panic!("Scan exited before discovery with {}", status.unwrap().status),
         }
-        let signal = Command::new("kill").args(["-INT", &pid]).status().unwrap();
+        let signal = Command::new("kill")
+            .args([interrupt, &pid])
+            .status()
+            .unwrap();
         assert!(signal.success());
         let output = exit.await.unwrap();
-        assert_eq!(*history.borrow(), ["StartDiscovery", "StopDiscovery"]);
+        assert_eq!(
+            *history.borrow(),
+            ["StartDiscovery", "StopDiscovery"],
+            "missing cleanup for {interrupt}"
+        );
         assert_eq!(output.status.code(), Some(130));
         assert!(output.stdout.is_empty());
     });
