@@ -214,6 +214,36 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn identifies_all_four_slots_without_guessing_from_a_prefix() {
+        for value in 0..=u8::MAX {
+            let expected = (1..=4).contains(&value).then_some(value);
+            for name in [format!("REALFORCE_{value}"), format!("realforce_{value}")] {
+                assert_eq!(super::realforce_slot(&name), expected);
+            }
+        }
+        for name in [
+            "REALFORCE_",
+            "REALFORCE_03",
+            "REALFORCE_1A",
+            "My REALFORCE_3",
+        ] {
+            assert_eq!(super::realforce_slot(name), None);
+        }
+    }
+
+    #[test]
+    fn keyboard_appearance_is_distinct_from_every_other_gap_value() {
+        for value in 0..=u16::MAX {
+            let appearance = BTreeMap::from([("Appearance".to_owned(), value.to_variant())]);
+            assert_eq!(
+                is_keyboard(&appearance),
+                value == 961,
+                "appearance {value:#06x}"
+            );
+        }
+    }
+
+    #[test]
     fn class_of_device_requires_a_peripheral_keyboard_in_the_assigned_format() {
         for service in [0, 0x0020_0000, 0x00ff_e000, 0x0100_0000] {
             for device in 0..8192_u32 {
