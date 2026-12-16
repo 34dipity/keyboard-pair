@@ -8,6 +8,69 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn registration_loss_prevents_pair_and_removes_the_local_agent() {
+    for released in [false, true] {
+        run(async |bus| {
+            let mut radio = Radio::start(bus);
+            let client = Bluez::on(bus.connection()).await.unwrap();
+            let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+            let exchange = async {
+                let registration = radio.receive("RegisterAgent").await;
+                let (path, mode) = registration
+                    .parameters()
+                    .get::<(ObjectPath, String)>()
+                    .unwrap();
+                assert_eq!(mode, "DisplayOnly");
+                let agent = Agent {
+                    path,
+                    client: registration.sender().unwrap().to_string(),
+                };
+                let early = agent
+                    .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, 0))
+                    .await;
+                assert!(early.unwrap_err().to_string().contains("Rejected"));
+                if released {
+                    agent
+                        .call(&radio.service, "Release", ().to_variant())
+                        .await
+                        .unwrap();
+                    registration.return_value(None);
+                } else {
+                    registration.return_dbus_error("org.bluez.Error.AlreadyExists", "123456");
+                }
+                agent
+            };
+            let attempt = client.pair(
+                &keyboard,
+                |code| assert!(code.is_none()),
+                std::future::pending(),
+            );
+            let (outcome, agent) =
+                glib::future_with_timeout(Duration::from_secs(2), run_pairing(attempt, exchange))
+                    .await
+                    .unwrap();
+            let error = outcome.unwrap_err();
+            if released {
+                assert!(matches!(error, keyboard_pair::bluez::Error::Agent));
+            } else {
+                assert!(matches!(
+                    error,
+                    keyboard_pair::bluez::Error::Call("RegisterAgent", _)
+                ));
+            }
+            assert!(!error.to_string().contains("123456"));
+            assert!(radio.calls.try_recv().is_err());
+            assert!(
+                agent
+                    .call(&radio.service, "Cancel", ().to_variant())
+                    .await
+                    .is_err()
+            );
+        });
+    }
+}
+
+#[test]
 fn a_completed_request_and_a_removed_agent_need_no_extra_cleanup() {
     use keyboard_pair::bluez::Error;
     for response in ["DoesNotExist", "Failed"] {
