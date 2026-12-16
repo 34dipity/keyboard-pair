@@ -36,7 +36,11 @@ struct Prompt {
 impl Prompt {
     fn receive(&self, target: &ObjectPath, method: &str, args: &Variant) -> bool {
         match method {
-            "Cancel" => (self.show)(None),
+            "Cancel" if self.phase.get() == Phase::Pairing => {
+                self.phase.set(Phase::Idle);
+                (self.show)(None);
+            }
+            "Cancel" => {}
             "Release" => {
                 self.phase.set(Phase::Released);
                 (self.show)(None);
