@@ -13,6 +13,23 @@ pub struct Bus {
 }
 
 impl Bus {
+    pub fn terminal(&self, name: &str) -> Command {
+        let mut command = Command::new("script");
+        command
+            .env("DBUS_SYSTEM_BUS_ADDRESS", self.address.trim())
+            .env("SHELL", "/bin/sh")
+            .env("KEYBOARD_PAIR", env!("CARGO_BIN_EXE_keyboard-pair"))
+            .env("KEYBOARD_NAME", name)
+            .env_remove("DISPLAY")
+            .env_remove("WAYLAND_DISPLAY")
+            .args([
+                "-qefc",
+                r#"exec "$KEYBOARD_PAIR" pair "$KEYBOARD_NAME""#,
+                "/dev/null",
+            ]);
+        command
+    }
+
     pub fn command(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_keyboard-pair"));
         command

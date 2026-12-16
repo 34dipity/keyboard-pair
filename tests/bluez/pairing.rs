@@ -8,6 +8,39 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn terminal_uses_one_line_for_the_code_and_erases_it_before_the_result() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let mut command = bus.terminal("realforce_1");
+        let app = gio::spawn_blocking(move || command.output().unwrap());
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            for count in [0, 2, 6] {
+                agent
+                    .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, count))
+                    .await
+                    .unwrap();
+            }
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(app, exchange);
+        let result = result.unwrap();
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(result.status.success(), "{text}");
+        let entry = text.lines().find(|line| line.contains("000042")).unwrap();
+        assert_eq!(text.lines().filter(|l| l.contains("000042")).count(), 1);
+        for count in [0, 2, 6] {
+            assert!(entry.contains(&format!("000042    {count}/6")));
+        }
+        assert!(entry.contains("\r\u{1b}[2KREALFORCE_1    hci0/4455    Connected"));
+        assert!(text.contains("Enter"));
+        assert!(!text.contains("org.bluez"));
+    });
+}
+
+#[test]
 fn redirected_prompts_cannot_write_a_passkey_into_a_file() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
