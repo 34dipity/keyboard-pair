@@ -251,6 +251,8 @@ mod tests {
         let (mut objects,) = snapshot(&[("00_01", "Desk", true, false)])
             .get::<(super::Objects,)>()
             .unwrap();
+        let active = ObjectPath::try_from("/org/bluez/hci1/dev_00_11_22_33_00_01").unwrap();
+        objects.insert(active, objects.values().next().unwrap().clone());
         for (controller, powered) in [("hci0", false), ("hci1", true)] {
             let path = ObjectPath::try_from(format!("/org/bluez/{controller}")).unwrap();
             let properties = BTreeMap::from([("Powered".into(), powered.to_variant())]);
@@ -260,7 +262,11 @@ mod tests {
             );
         }
         let state = Inventory::decode(&(objects,).to_variant()).unwrap();
-        assert_eq!(state.keyboards[0].link.label(), "Bluetooth off");
+        assert_eq!(
+            state.find("hci0/0001").unwrap().unwrap().link.label(),
+            "Bluetooth off"
+        );
+        assert_eq!(state.find("hci1/0001").unwrap().unwrap().link, Link::Saved);
     }
 
     #[test]
@@ -275,6 +281,7 @@ mod tests {
             "/org/bluez/hci0/dev_00_11_22_33_44_555",
             "/org/bluez/hci0/input_00_11_22_33_44_55",
             "/org/bluez/hci/dev_00_11_22_33_44_55",
+            "/org/bluez/hci0x/dev_00_11_22_33_44_55",
             "/org/bluez/audio/dev_00_11_22_33_44_55",
         ] {
             let map = BTreeMap::from([(ObjectPath::try_from(path).unwrap(), interfaces.clone())]);
@@ -298,6 +305,12 @@ mod tests {
                 assert!(result.is_err());
             }
         }
+        interfaces
+            .get_mut("org.bluez.Device1")
+            .unwrap()
+            .insert("Adapter".into(), "/service/hci12".to_variant());
+        let wrong_type = BTreeMap::from([(path, interfaces)]);
+        assert!(Inventory::decode(&(wrong_type,).to_variant()).is_err());
     }
 
     #[test]

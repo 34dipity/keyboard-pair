@@ -308,6 +308,7 @@ fn render_the_identity_and_one_valid_action_per_eligible_device() {
         keyboard(2, Link::Saved),
         keyboard(3, Link::Blocked),
         keyboard(4, Link::Connected),
+        keyboard(5, Link::Disabled),
     ];
     let selected = Rc::new(RefCell::new(Vec::new()));
     let calls = selected.clone();
