@@ -1,3 +1,17 @@
+use gio::glib::Variant;
+use std::collections::BTreeMap;
+
+type Properties = BTreeMap<String, Variant>;
+
+pub fn is_keyboard(properties: &Properties) -> bool {
+    properties.get("Icon").and_then(Variant::str) == Some("input-keyboard")
+        || properties.get("Appearance").and_then(Variant::get::<u16>) == Some(0x03c1)
+        || properties
+            .get("Class")
+            .and_then(Variant::get::<u32>)
+            .is_some_and(|class| class & 0x1f40 == 0x0540)
+}
+
 #[cfg(test)]
 mod tests {
     use super::is_keyboard;
