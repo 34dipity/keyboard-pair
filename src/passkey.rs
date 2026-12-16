@@ -5,7 +5,7 @@ pub struct Passkey {
 
 impl Passkey {
     pub fn number(number: u32, entered: u16) -> Option<Self> {
-        Some(Self {
+        (number < 1_000_000 && entered <= 6).then(|| Self {
             digits: format!("{number:06}"),
             entered,
         })
