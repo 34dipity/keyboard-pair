@@ -8,6 +8,30 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn cancellation_during_registration_only_unregisters_the_agent() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let (cancel, cancelled) = futures::channel::oneshot::channel();
+        let exchange = async {
+            let register = radio.receive("RegisterAgent").await;
+            cancel.send(()).unwrap();
+            register.return_value(None);
+            radio.receive("UnregisterAgent").await.return_value(None);
+        };
+        let (result, ()) = join!(
+            client.pair(&keyboard, |_| {}, async { cancelled.await.unwrap() }),
+            exchange
+        );
+        assert!(matches!(
+            result,
+            Err(keyboard_pair::bluez::Error::Cancelled)
+        ));
+    });
+}
+
+#[test]
 fn already_canceled_operations_never_touch_the_agent_or_device() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
