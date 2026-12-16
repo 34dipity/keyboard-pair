@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use super::{Bluez, CONTROL_MS, Error, Keyboard, Link, finish};
 use crate::passkey::Passkey;
 use futures::{FutureExt, pin_mut, select_biased};
