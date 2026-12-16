@@ -38,12 +38,25 @@ pub enum Error {
     Unavailable(#[source] glib::Error),
     #[error("The Bluetooth service changed or stopped. Scan again to select the keyboard.")]
     ServiceLost,
-    #[error("Bluetooth could not complete {0}. Try again.")]
+    #[error("{}. Try again.", call_failure(.0))]
     Call(&'static str, #[source] glib::Error),
     #[error("{0}")]
     Operation(&'static str, #[source] glib::Error),
     #[error(transparent)]
     Invalid(#[from] InvalidSnapshot),
+}
+
+fn call_failure(method: &str) -> &'static str {
+    match method {
+        "StartDiscovery" => "Could not start scanning",
+        "GetManagedObjects" => "Could not read the keyboard list",
+        "RegisterAgent" => "Could not prepare the pairing code",
+        "UnregisterAgent" => "Could not stop receiving pairing codes",
+        "CancelPairing" => "Could not cancel pairing",
+        "Pair" => "Pairing failed",
+        "Connect" => "Connection failed",
+        _ => "Bluetooth request failed",
+    }
 }
 
 impl Error {
