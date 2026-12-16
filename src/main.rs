@@ -155,11 +155,8 @@ async fn pair(name: &str) -> Result<(), Error> {
 }
 
 async fn interrupted() {
-    futures::future::select(
-        glib_unix::signal_future(libc::SIGINT),
-        glib_unix::signal_future(libc::SIGTERM),
-    )
-    .await;
+    let signals = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
+    futures::future::select_all(signals.map(glib_unix::signal_future)).await;
 }
 
 async fn scan(seconds: u64) -> Result<(), Error> {
