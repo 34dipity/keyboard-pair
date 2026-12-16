@@ -1,4 +1,5 @@
 mod discovery;
+mod pairing;
 
 use crate::devices::{InvalidSnapshot, Inventory, Keyboard, Link};
 use gio::glib::{self, Variant, prelude::*};
@@ -8,6 +9,10 @@ const CONTROL_MS: i32 = 5_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("Could not prepare the pairing window.")]
+    Agent,
+    #[error("Pairing canceled.")]
+    Cancelled,
     #[error("No Bluetooth adapter found. Check the adapter and try again.")]
     NoRadio,
     #[error("Turn on Bluetooth in system settings and try again.")]
