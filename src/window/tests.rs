@@ -12,6 +12,14 @@ async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
     view.window.set_default_size(360, 500);
     view.window.present();
     painted(&view.window, "large-list").await;
+    let title_lines = view.title.layout().line_count();
+    let name_lines = descendants(&view.list)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .find(|l| l.text() == target.name)
+        .unwrap()
+        .layout()
+        .line_count();
     let prompt = Prompt::new(&target);
     view.window.set_child(Some(&prompt.page));
     prompt.display(Passkey::number(21743, 2));
@@ -28,6 +36,8 @@ async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
     let lines = digits.layout().line_count();
     view.window.destroy();
     settings.set_gtk_font_name(old.as_deref());
+    assert!(title_lines <= 2, "Title split into {title_lines} lines");
+    assert_eq!(name_lines, 1, "Slot split into {name_lines} lines");
     assert!(width <= 360, "Window grew to {width}");
     assert_eq!(lines, 1);
     assert!(actual <= allocated, "Digits take {actual} of {allocated}");
