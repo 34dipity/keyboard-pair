@@ -15,11 +15,11 @@
 
 .pairing .title-1 {
     font-weight: 800;
-    font-size: 1.55em;
+    font-size: calc(1em + 7px);
 }
 
 .pairing .heading {
-    font-size: 1.08em;
+    font-size: calc(1em + 1px);
     font-weight: 700;
 }
 
@@ -57,9 +57,9 @@
     border-radius: 8px;
     border-width: 1px;
     font-weight: 700;
-    padding: 6px 15px;
+    padding: 6px 12px;
     min-height: 29px;
-    min-width: 52px;
+    min-width: 44px;
     opacity: 1;
     transition: none;
 }
@@ -84,7 +84,7 @@
 .pairing .passkey {
     font-family: monospace;
     font-weight: 700;
-    font-size: 3.3em;
+    font-size: calc(1.75em + 22px);
     letter-spacing: 0.06em;
     background-color: black;
     color: white;
