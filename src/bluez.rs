@@ -1,3 +1,5 @@
+mod discovery;
+
 use crate::devices::{InvalidSnapshot, Inventory, Keyboard, Link};
 use gio::glib::{self, Variant, prelude::*};
 use gio::{DBusCallFlags, DBusConnection};
@@ -6,6 +8,8 @@ const CONTROL_MS: i32 = 5_000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error("{0} Cleanup failed. {1}")]
+    Cleanup(Box<Error>, Box<Error>),
     #[error("Keyboard unavailable. Wake it up and scan again.")]
     Missing,
     #[error("The keyboard is blocked in Bluetooth settings.")]
@@ -25,6 +29,14 @@ pub enum Error {
 pub struct Bluez {
     connection: DBusConnection,
     service: String,
+}
+
+fn finish<T>(result: Result<T, Error>, cleanup: Result<(), Error>) -> Result<T, Error> {
+    match (result, cleanup) {
+        (result, Ok(())) => result,
+        (Ok(_), Err(error)) => Err(error),
+        (Err(first), Err(last)) => Err(Error::Cleanup(Box::new(first), Box::new(last))),
+    }
 }
 
 impl Bluez {
