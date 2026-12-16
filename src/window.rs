@@ -48,6 +48,7 @@ fn heading(value: &str) -> gtk::Label {
 
 impl View {
     fn new() -> Self {
+        static STYLE: std::sync::Once = std::sync::Once::new();
         let view = Self {
             browse: gtk::ScrolledWindow::builder()
                 .hscrollbar_policy(gtk::PolicyType::Never)
@@ -68,6 +69,17 @@ impl View {
                 "Press Fn+P, then hold Fn and press a free slot number from 1 to 4.\nPress Fn+5 to return to USB.",
             ),
         };
+        STYLE.call_once(|| {
+            let provider = gtk::CssProvider::new();
+            provider.load_from_string(include_str!("../data/pairing.css"));
+            gtk::style_context_add_provider_for_display(
+                &gtk::prelude::WidgetExt::display(&view.window),
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+            );
+        });
+        view.browse.add_css_class("pairing");
+        view.scan.add_css_class("primary");
         let page = gtk::Box::new(Orientation::Vertical, 18);
         page.set_margin_start(24);
         page.set_margin_end(24);

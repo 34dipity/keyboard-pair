@@ -1,0 +1,94 @@
+.pairing,
+.pairing viewport,
+.pairing list,
+.pairing row {
+    color: black;
+    background-color: white;
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.pairing {
+    font-size: 1.1em;
+}
+
+.pairing .title-1 {
+    font-weight: 800;
+    font-size: 1.55em;
+}
+
+.pairing .heading {
+    font-size: 1.08em;
+    font-weight: 700;
+}
+
+.pairing list {
+    border-width: 1px;
+    border-style: solid;
+    border-color: black;
+    border-radius: 12px;
+}
+
+.pairing row {
+    padding: 14px;
+    border-radius: 12px;
+}
+
+.pairing row + row {
+    border-width: 1px 0 0;
+    border-style: solid;
+    border-color: black;
+    border-radius: 0;
+}
+
+.pairing row:last-child:not(:first-child) {
+    border-radius: 0 0 12px 12px;
+}
+
+.pairing button {
+    color: black;
+    background-color: white;
+    background-image: none;
+    box-shadow: none;
+    text-shadow: none;
+    border-style: solid;
+    border-color: black;
+    border-radius: 8px;
+    border-width: 1px;
+    font-weight: 700;
+    padding: 6px 15px;
+    min-height: 29px;
+    min-width: 52px;
+    opacity: 1;
+    transition: none;
+}
+
+.pairing button.primary,
+.pairing button:active {
+    color: white;
+    background-color: black;
+}
+
+.pairing button:hover label {
+    text-decoration-line: underline;
+}
+
+.pairing button:focus-visible {
+    outline-style: solid;
+    outline-color: black;
+    outline-width: 2px;
+    outline-offset: 3px;
+}
+
+.pairing .passkey {
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 3.3em;
+    letter-spacing: 0.06em;
+    background-color: black;
+    color: white;
+    padding: 14px 4px;
+    margin: 6px 0;
+    border-radius: 12px;
+}

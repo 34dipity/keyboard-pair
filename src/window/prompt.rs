@@ -26,6 +26,7 @@ impl Prompt {
             .child(&content)
             .build();
         let name = heading(&keyboard.name);
+        page.add_css_class("pairing");
         name.add_css_class("title-1");
         let id = text(&keyboard.id);
         let digits = gtk::Label::new(None);

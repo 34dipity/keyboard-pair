@@ -15,36 +15,34 @@ fn monochrome(styles: &str) -> bool {
                     let Some((key, value)) = declaration.trim().split_once(':') else {
                         return false;
                     };
-                    match (key.trim(), value.trim()) {
+                    matches!(
+                        (key.trim(), value.trim()),
                         (
                             "color" | "background-color" | "border-color" | "outline-color",
                             "black" | "white",
-                        )
-                        | (
+                        ) | (
                             "background-image" | "box-shadow" | "text-shadow" | "transition",
                             "none",
-                        )
-                        | ("opacity", "1")
-                        | (
-                            "font-size"
-                            | "font-family"
-                            | "font-weight"
-                            | "letter-spacing"
-                            | "border-width"
-                            | "border-radius"
-                            | "border-style"
-                            | "padding"
-                            | "margin"
-                            | "min-width"
-                            | "min-height"
-                            | "outline-style"
-                            | "outline-offset"
-                            | "outline-width"
-                            | "text-decoration-line",
-                            _,
-                        ) => true,
-                        _ => false,
-                    }
+                        ) | ("opacity", "1")
+                            | (
+                                "font-size"
+                                    | "font-family"
+                                    | "font-weight"
+                                    | "letter-spacing"
+                                    | "border-width"
+                                    | "border-radius"
+                                    | "border-style"
+                                    | "padding"
+                                    | "margin"
+                                    | "min-width"
+                                    | "min-height"
+                                    | "outline-style"
+                                    | "outline-offset"
+                                    | "outline-width"
+                                    | "text-decoration-line",
+                                _,
+                            )
+                    )
                 })
         })
 }
