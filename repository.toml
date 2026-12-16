@@ -1,0 +1,11 @@
+name = "`keyboard-pair`"
+summary = "Pair Bluetooth keyboards on Linux and read the six-digit code in a window or terminal"
+install = """
+mise x -- just install
+"""
+usage = """
+keyboard-pair gui
+"""
+documentation_index = true
+copyright = "Yasunobu"
+license = "MIT OR Apache-2.0"
