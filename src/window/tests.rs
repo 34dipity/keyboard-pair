@@ -1,4 +1,4 @@
-use super::*;
+use super::View;
 use gtk::prelude::*;
 
 #[gtk::test]

@@ -25,6 +25,8 @@ Press Ctrl+C to cancel.";
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("Could not open a display. Run keyboard-pair scan in a terminal.")]
+    Display,
     #[error("Open a terminal for the pairing code or run keyboard-pair gui.")]
     NoTerminal,
     #[error(transparent)]
@@ -60,6 +62,7 @@ fn main() -> ExitCode {
 
 fn dispatch(args: &[&str]) -> Result<(), Error> {
     match args {
+        [] | ["gui"] => keyboard_pair::window::launch().map_err(|_| Error::Display),
         ["-h" | "--help"] | ["gui" | "status" | "scan" | "pair", "-h" | "--help"] => {
             writeln!(io::stdout(), "{HELP}")?;
             Ok(())
