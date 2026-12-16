@@ -79,8 +79,16 @@ The installer places `keyboard-pair` in `~/.local/bin` and installs the menu ent
 Add `~/.local/bin` to `PATH` for terminal access.
 
 Run `mise x -- just check` for formatting, lint, type checks, tests, and dependency and secret scans.
-The tests use private D-Bus sessions and virtual displays.
-They need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `xauth`, `xdotool`, and `xvfb-run`.
 The dependency audit needs network access.
+
+## Test pairing without a physical keyboard
+
+Run `mise x -- just test` to check pairing on a private D-Bus session and a virtual display.
+The tests need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `xauth`, `xdotool`, and `xvfb-run`.
+The [test service](../tests/bluez/pairing.rs) sends sample codes to the app and checks that the app removes its agent.
+The [window tests](../tests/bluez/window.rs) check that the digits stay visible during entry and disappear on cancellation.
+
+To check a saved keyboard on the computer, run `keyboard-pair status` and compare the result with the app window.
+You can keep the existing pairing throughout the check.
 
 Read the [interface guide](interface.md) and the [pairing agent decision](adr/display-passkeys-in-the-pairing-client.md) for design details.
