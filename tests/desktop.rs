@@ -1,5 +1,66 @@
 use gio::glib;
 use keyboard_pair::window::APP_ID;
+use std::{path::PathBuf, process::Command};
+
+struct Staging(PathBuf);
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        std::fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn staged_installation_resolves_the_same_executable_from_the_menu() {
+    let root = Staging(glib::mkdtemp(std::env::temp_dir().join("pairing test XXXXXX")).unwrap());
+    let bin = root.0.join("local bin");
+    let data = root.0.join("app data");
+    let binary = bin.join("keyboard-pair");
+    let desktop = data.join(format!("applications/{APP_ID}.desktop"));
+    let install = |source: &str| {
+        Command::new("just")
+            .args(["--justfile", "justfile", "_install", source])
+            .arg(&bin)
+            .arg(&data)
+            .output()
+            .unwrap()
+    };
+    let result = install(env!("CARGO_BIN_EXE_keyboard-pair"));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(
+        Command::new(&binary)
+            .arg("--help")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    assert!(
+        Command::new("desktop-file-validate")
+            .arg(&desktop)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let entry = glib::KeyFile::new();
+    entry
+        .load_from_file(&desktop, glib::KeyFileFlags::NONE)
+        .unwrap();
+    let exec = entry.string("Desktop Entry", "Exec").unwrap();
+    assert_eq!(
+        glib::shell_parse_argv(&exec).unwrap(),
+        [binary.into_os_string(), "gui".into()]
+    );
+    assert!(
+        data.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg"))
+            .is_file()
+    );
+    assert!(!install("target/no-such-executable").status.success());
+}
 
 #[test]
 fn the_icon_scales_from_a_small_menu_to_the_launcher() {
