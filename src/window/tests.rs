@@ -1,6 +1,18 @@
 use super::View;
 use gtk::prelude::*;
 
+#[gtk::test]
+fn empty_list_offers_a_way_to_find_keyboards() {
+    let view = View::new();
+    assert!(!view.list.is_visible());
+    assert!(view.status.text().contains("Scan"));
+    assert!(view.status.is_visible());
+    view.render(&[keyboard(1, Link::Connected)], |_| {});
+    assert!(view.list.is_visible());
+    assert!(view.status.text().is_empty());
+    view.window.destroy();
+}
+
 use crate::devices::{Keyboard, Link};
 
 fn keyboard(slot: u8, link: Link) -> Keyboard {
