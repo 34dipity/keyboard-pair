@@ -2,6 +2,27 @@ use super::View;
 use gtk::prelude::*;
 
 #[gtk::test]
+fn legacy_prompt_shows_the_code_without_a_fictitious_entry_count() {
+    let view = View::new();
+    let prompt = Prompt::new(&keyboard(1, Link::Available));
+    view.window.set_child(Some(&prompt.page));
+    view.window.present();
+    prompt.display(Passkey::pin("023400"));
+    let labels: Vec<_> = descendants(&prompt.page)
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .filter(|l| l.is_visible())
+        .map(|l| l.text())
+        .collect();
+    assert!(labels.iter().any(|l| l == "023400"));
+    assert!(
+        !labels.iter().any(|l| l.contains("digits entered")),
+        "false progress"
+    );
+    view.window.destroy();
+}
+
+#[gtk::test]
 async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
     let view = View::new();
     let settings = gtk::Settings::default().unwrap();
