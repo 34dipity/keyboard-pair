@@ -1,4 +1,4 @@
-use crate::support::{self, Bus, DEVICE, devices, inventory, run};
+use crate::support::{self, Bus, DEVICE, devices_named, inventory, run};
 use futures::{StreamExt, channel::mpsc, join};
 use gio::glib::{self, Variant, prelude::*, variant::ObjectPath};
 use gio::{DBusCallFlags, DBusConnection, DBusMethodInvocation};
@@ -8,10 +8,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
-fn legacy_terminal_hides_the_progress_count_for_a_pin() {
+fn terminal_pairs_another_keyboard_by_name_without_slot_or_pin_progress_hints() {
     run(async |bus| {
-        let mut radio = Radio::start(bus);
-        let mut command = bus.terminal("realforce_1");
+        let mut radio = Radio::named(bus, "Office Keyboard");
+        let mut command = bus.terminal("Office Keyboard");
         let app = gio::spawn_blocking(move || command.output().unwrap());
         let exchange = async {
             let (agent, pair) = radio.begin().await;
@@ -28,6 +28,8 @@ fn legacy_terminal_hides_the_progress_count_for_a_pin() {
         let result = result.unwrap();
         let text = String::from_utf8(result.stdout).unwrap();
         assert!(result.status.success() && text.contains("023400"));
+        assert!(text.contains("Office Keyboard    hci0/4455    Connected"));
+        assert!(!text.contains("Fn+P"));
         assert!(!text.contains("0/6"), "no progress report");
     });
 }
@@ -443,10 +445,16 @@ pub(super) struct Radio {
 
 impl Radio {
     pub(super) fn start(bus: &Bus) -> Self {
+        Self::named(bus, "REALFORCE_1")
+    }
+
+    fn named(bus: &Bus, name: &'static str) -> Self {
         let service = bus.bluez();
         let paired = Rc::new(Cell::new(false));
         let current = paired.clone();
-        inventory(&service, move || devices(current.get(), current.get()));
+        inventory(&service, move || {
+            devices_named(name, current.get(), current.get())
+        });
         let (tx, calls) = mpsc::unbounded();
         let agent = tx.clone();
         support::serve(

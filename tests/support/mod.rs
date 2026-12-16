@@ -135,9 +135,13 @@ pub fn inventory(conn: &DBusConnection, snapshot: impl Fn() -> Variant + 'static
 }
 
 pub fn devices(paired: bool, connected: bool) -> Variant {
+    devices_named("REALFORCE_1", paired, connected)
+}
+
+pub fn devices_named(name: &str, paired: bool, connected: bool) -> Variant {
     let adapter = BTreeMap::from([("Powered", true.to_variant())]);
     let keyboard = BTreeMap::from([
-        ("Name", "REALFORCE_1".to_variant()),
+        ("Name", name.to_variant()),
         ("Appearance", 0x03c1_u16.to_variant()),
         ("Paired", paired.to_variant()),
         ("Connected", connected.to_variant()),
