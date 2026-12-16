@@ -1,2 +1,3 @@
 /target/
+/tools/xtask/target/
 /mise.local.toml
