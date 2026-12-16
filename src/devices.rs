@@ -237,6 +237,23 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn a_disabled_adapter_cannot_offer_pairing_through_another_radio() {
+        let (mut objects,) = snapshot(&[("00_01", "Desk", true, false)])
+            .get::<(super::Objects,)>()
+            .unwrap();
+        for (controller, powered) in [("hci0", false), ("hci1", true)] {
+            let path = ObjectPath::try_from(format!("/org/bluez/{controller}")).unwrap();
+            let properties = BTreeMap::from([("Powered".into(), powered.to_variant())]);
+            objects.insert(
+                path,
+                BTreeMap::from([("org.bluez.Adapter1".into(), properties)]),
+            );
+        }
+        let state = Inventory::decode(&(objects,).to_variant()).unwrap();
+        assert_eq!(state.keyboards[0].link.label(), "Bluetooth off");
+    }
+
+    #[test]
     fn checks_the_device_identity_before_displaying_a_short_identifier() {
         let (objects,) = snapshot(&[("00_01", "Desk", true, true)])
             .get::<(super::Objects,)>()
