@@ -56,7 +56,7 @@ _mutation-slice image index count run:
                 .replace("STATUS", &first_status.to_string()),
         );
         let inventory: Vec<_> = (0..13)
-            .map(|n| json!({"name":format!("candidate-{n}")}))
+            .map(|n| json!({"name":format!("candidate-{n}"),"package":if n<7 {"keyboard-pair"} else {"xtask"}}))
             .collect();
         self.write("inventory", &json!(inventory).to_string());
         for (index, items) in inventory.chunks(7).enumerate() {
@@ -80,6 +80,25 @@ _mutation-slice image index count run:
                 &json!({"outcomes":outcomes}).to_string(),
             );
         }
+    }
+}
+
+#[test]
+fn reject_lists_that_leave_either_package_untested() {
+    for (package, missing) in [("keyboard-pair", "xtask"), ("xtask", "keyboard-pair")] {
+        let project = Project::new();
+        project.fixtures(0);
+        let list: Vec<_> = (0..13)
+            .map(|n| serde_json::json!({"name":format!("candidate-{n}"),"package":package}))
+            .collect();
+        project.write("inventory", &serde_json::to_string(&list).unwrap());
+        let result = project.run(&["mutations"]);
+        assert!(
+            !result.status.success(),
+            "accepted incomplete package list for {package}"
+        );
+        assert!(String::from_utf8(result.stderr).unwrap().contains(missing));
+        assert!(!project.0.join("target/mutation/results").exists());
     }
 }
 
