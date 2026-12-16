@@ -1,7 +1,10 @@
 use futures::{FutureExt, future::FusedFuture, select_biased};
 use gio::glib;
-use keyboard_pair::{bluez::Bluez, devices::Keyboard};
-use std::io::{self, Write};
+use keyboard_pair::{
+    bluez::{Bluez, Error as BluetoothError},
+    devices::{Ambiguous, Keyboard, Link},
+};
+use std::io::{self, IsTerminal, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -21,6 +24,10 @@ Press Ctrl+C to cancel.";
 
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    #[error("Open a terminal for the pairing code or run keyboard-pair gui.")]
+    NoTerminal,
+    #[error(transparent)]
+    Ambiguous(#[from] Ambiguous),
     #[error("Search canceled.")]
     Interrupted,
     #[error("Invalid arguments. Run keyboard-pair --help for usage.")]
@@ -59,6 +66,9 @@ fn dispatch(args: &[&str]) -> Result<(), Error> {
             print_keyboards(&rows)
         }),
         ["scan"] => glib::MainContext::default().block_on(scan(15)),
+        ["pair", name] if !name.trim().is_empty() && !name.starts_with('-') => {
+            glib::MainContext::default().block_on(pair(name))
+        }
         ["scan", seconds] => {
             let seconds = seconds
                 .parse()
@@ -69,6 +79,17 @@ fn dispatch(args: &[&str]) -> Result<(), Error> {
         }
         _ => Err(Error::Usage),
     }
+}
+
+async fn pair(name: &str) -> Result<(), Error> {
+    let client = Bluez::system().await?;
+    let inventory = client.inventory().await?;
+    let keyboard = inventory.find(name)?.ok_or(BluetoothError::Missing)?;
+    if keyboard.link == Link::Available && !io::stderr().is_terminal() {
+        return Err(Error::NoTerminal);
+    }
+    let connected = client.connect(keyboard).await?;
+    print_keyboards(&[connected])
 }
 
 async fn interrupted() {
