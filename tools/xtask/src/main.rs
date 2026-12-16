@@ -1,3 +1,5 @@
+mod bluez;
+
 use std::{
     error::Error,
     fs,
@@ -7,7 +9,11 @@ use std::{
 };
 use xtask::Campaign;
 
-const HELP: &str = "Usage: xtask mutations\nRun all keyboard-pair mutations in bounded containers.";
+const HELP: &str = "\
+Usage: xtask mutations
+       xtask check-bluez
+
+Run workspace mutations in bounded containers or inspect the local BlueZ interfaces.";
 const CACHE: &str = "target/mutation";
 const BATCH_SIZE: usize = 12;
 
@@ -16,6 +22,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 enum Task {
     Help,
     Mutations,
+    CheckBluez,
 }
 
 impl Task {
@@ -25,6 +32,7 @@ impl Task {
             [] => Ok(Self::Help),
             [arg] if arg == "-h" || arg == "--help" => Ok(Self::Help),
             [arg] if arg == "mutations" => Ok(Self::Mutations),
+            [arg] if arg == "check-bluez" => Ok(Self::CheckBluez),
             _ => Err(HELP.into()),
         }
     }
@@ -47,6 +55,7 @@ fn run(task: Task) -> Result<u8> {
             Ok(0)
         }
         Task::Mutations => mutations(),
+        Task::CheckBluez => bluez::check(),
     }
 }
 

@@ -1,0 +1,90 @@
+use super::Result;
+use roxmltree::{Document, Node, ParsingOptions};
+use std::process::Command;
+
+fn inspect(path: &str) -> Result<String> {
+    let result = Command::new("busctl")
+        .args([
+            "--system",
+            "--auto-start=no",
+            "--no-pager",
+            "--xml-interface",
+            "introspect",
+            "org.bluez",
+            path,
+        ])
+        .output()
+        .map_err(|e| format!("Cannot run busctl: {e}"))?;
+    if !result.status.success() {
+        return Err(format!(
+            "Cannot inspect BlueZ ({}). Check the Bluetooth service.",
+            result.status
+        )
+        .into());
+    }
+    Ok(String::from_utf8(result.stdout)?)
+}
+
+fn parse(xml: &str) -> Result<Document<'_>> {
+    let doc = Document::parse_with_options(
+        xml,
+        ParsingOptions {
+            allow_dtd: true,
+            ..Default::default()
+        },
+    )
+    .map_err(|_| "Invalid BlueZ introspection XML")?;
+    if !doc.root_element().has_tag_name("node") {
+        return Err("Missing D-Bus node".into());
+    }
+    Ok(doc)
+}
+
+fn member<'a, 'i>(parent: Node<'a, 'i>, kind: &str, name: &str) -> Result<Node<'a, 'i>> {
+    let mut entries = parent
+        .children()
+        .filter(|n| n.has_tag_name(kind) && n.attribute("name") == Some(name));
+    let first = entries
+        .next()
+        .ok_or_else(|| format!("Missing {kind} {name}"))?;
+    if entries.next().is_some() {
+        return Err(format!("Duplicate {kind} {name}").into());
+    }
+    Ok(first)
+}
+
+fn method(interface: Node<'_, '_>, name: &str, expected: &[(&str, &str)]) -> Result<()> {
+    let method = member(interface, "method", name)?;
+    let actual = method
+        .children()
+        .filter(|n| n.has_tag_name("arg"))
+        .map(|n| {
+            (
+                n.attribute("direction").unwrap_or("in"),
+                n.attribute("type").unwrap_or(""),
+            )
+        });
+    if !actual.eq(expected.iter().copied()) {
+        return Err(format!("Unexpected arguments for {name}").into());
+    }
+    Ok(())
+}
+
+pub(super) fn check() -> Result<u8> {
+    let root = inspect("/")?;
+    let doc = parse(&root)?;
+    let manager = member(
+        doc.root_element(),
+        "interface",
+        "org.freedesktop.DBus.ObjectManager",
+    )?;
+    method(manager, "GetManagedObjects", &[("out", "a{oa{sa{sv}}}")])?;
+
+    let bluez = inspect("/org/bluez")?;
+    let doc = parse(&bluez)?;
+    let agent = member(doc.root_element(), "interface", "org.bluez.AgentManager1")?;
+    method(agent, "RegisterAgent", &[("in", "o"), ("in", "s")])?;
+    method(agent, "UnregisterAgent", &[("in", "o")])?;
+    println!("Checked ObjectManager and AgentManager1.");
+    Ok(0)
+}
