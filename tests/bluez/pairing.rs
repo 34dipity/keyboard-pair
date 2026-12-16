@@ -8,6 +8,43 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn cancel_pending_request_hides_the_code_before_cleanup() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let (cancel, cancelled) = futures::channel::oneshot::channel();
+        let visible = Rc::new(Cell::new(false));
+        let screen = visible.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 0))
+                .await
+                .unwrap();
+            assert!(visible.get());
+            cancel.send(()).unwrap();
+            let stop = radio.receive("CancelPairing").await;
+            assert!(!visible.get());
+            assert_eq!(stop.sender(), pair.sender());
+            pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
+            stop.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(&keyboard, move |key| screen.set(key.is_some()), async {
+                cancelled.await.unwrap()
+            }),
+            exchange
+        );
+        assert!(matches!(
+            result,
+            Err(keyboard_pair::bluez::Error::Cancelled)
+        ));
+    });
+}
+
+#[test]
 fn accepts_only_the_selected_device_and_the_registered_service() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
