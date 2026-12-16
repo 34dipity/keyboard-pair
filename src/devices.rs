@@ -389,6 +389,28 @@ mod tests {
     }
 
     #[test]
+    fn object_paths_are_not_string_properties() {
+        let (mut objects,) = snapshot(&[("00_01", "Desk", true, false)])
+            .get::<(super::Objects,)>()
+            .unwrap();
+        for (key, expected) in [("Alias", "Desk"), ("Name", "Keyboard")] {
+            objects
+                .values_mut()
+                .next()
+                .unwrap()
+                .get_mut("org.bluez.Device1")
+                .unwrap()
+                .insert(
+                    key.into(),
+                    ObjectPath::try_from("/not_a_name").unwrap().to_variant(),
+                );
+            let state = Inventory::decode(&(objects.clone(),).to_variant()).unwrap();
+            assert_eq!(state.keyboards[0].name, expected);
+            assert!(state.find("/not_a_name").unwrap().is_none());
+        }
+    }
+
+    #[test]
     fn renamed_slot_keeps_its_priority_and_both_search_terms() {
         let reply = snapshot(&[
             ("00_01", "REALFORCE_1", true, true),
