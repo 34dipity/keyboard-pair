@@ -60,9 +60,6 @@ impl Bluez {
             Ok(())
         }
         .await;
-        if matches!(result, Err(Error::ServiceLost)) {
-            return result;
-        }
         for adapter in active {
             let stopped = self
                 .call(&adapter, ADAPTER, "StopDiscovery", None, CONTROL_MS)

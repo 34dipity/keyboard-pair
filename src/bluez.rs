@@ -100,6 +100,7 @@ fn finish<T>(result: Result<T, Error>, cleanup: Result<(), Error>) -> Result<T, 
     match (result, cleanup) {
         (result, Ok(())) => result,
         (Ok(_), Err(error)) => Err(error),
+        (Err(Error::ServiceLost), Err(Error::ServiceLost)) => Err(Error::ServiceLost),
         (Err(first), Err(last)) => Err(Error::Cleanup(Box::new(first), Box::new(last))),
     }
 }
@@ -192,21 +193,19 @@ impl Bluez {
         parameters: Option<&Variant>,
         timeout: i32,
     ) -> Result<Variant, Error> {
-        if self.lost.is_cancelled() {
-            return Err(Error::ServiceLost);
-        }
-        self.connection
-            .call_future(
-                Some(&self.service),
-                path,
-                interface,
-                method,
-                parameters,
-                None,
-                DBusCallFlags::NO_AUTO_START,
-                timeout,
-            )
+        let reply = self.connection.call_future(
+            Some(&self.service),
+            path,
+            interface,
+            method,
+            parameters,
+            None,
+            DBusCallFlags::NO_AUTO_START,
+            timeout,
+        );
+        gio::CancellableFuture::new(reply, self.lost.clone())
             .await
+            .map_err(|_| Error::ServiceLost)?
             .map_err(|source| Error::call(method, source))
     }
 
