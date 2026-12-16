@@ -71,12 +71,12 @@ fn connection_race_requires_readback_before_success() {
 
 #[test]
 fn stop_waiting_for_connect_without_disconnect_or_new_pairing() {
-    use futures::{channel::oneshot, join};
+    use futures::{channel::oneshot, join, select_biased};
     use std::{cell::RefCell, time::Duration};
     run(async |bus| {
         let service = bus.bluez();
         inventory(&service, || devices(true, false));
-        let (start, started) = oneshot::channel();
+        let (start, mut started) = oneshot::channel();
         let start = RefCell::new(Some(start));
         support::serve(
             &service,
@@ -90,9 +90,12 @@ fn stop_waiting_for_connect_without_disconnect_or_new_pairing() {
         let client = Bluez::on(bus.connection()).await.unwrap();
         let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
         let (abort, aborted) = oneshot::channel();
-        let (done, stopping) = oneshot::channel();
+        let (done, mut stopping) = oneshot::channel();
         let input = async {
-            let pending = started.await.unwrap();
+            let pending = select_biased! {
+                request = started => request.unwrap(),
+                _ = stopping => panic!("The client returned before calling Connect"),
+            };
             abort.send(()).unwrap();
             let canceled = gio::glib::future_with_timeout(Duration::from_secs(1), stopping).await;
             pending.return_value(None);
@@ -167,6 +170,7 @@ fn terminal_waits_for_the_selected_slot_and_stops_its_scan() {
 
 #[test]
 fn interrupt_stops_only_the_active_scan() {
+    use futures::{FutureExt, pin_mut, select_biased};
     use std::cell::RefCell;
     use std::process::{Command, Stdio};
     use std::rc::Rc;
@@ -197,15 +201,16 @@ fn interrupt_stops_only_the_active_scan() {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        started.await.unwrap();
-        let signal = Command::new("kill")
-            .args(["-INT", &child.id().to_string()])
-            .status()
-            .unwrap();
+        let pid = child.id().to_string();
+        let exit = gio::spawn_blocking(move || child.wait_with_output().unwrap()).fuse();
+        pin_mut!(exit);
+        select_biased! {
+            request = started.fuse() => request.unwrap(),
+            status = exit => panic!("Scan exited before discovery with {}", status.unwrap().status),
+        }
+        let signal = Command::new("kill").args(["-INT", &pid]).status().unwrap();
         assert!(signal.success());
-        let output = gio::spawn_blocking(move || child.wait_with_output().unwrap())
-            .await
-            .unwrap();
+        let output = exit.await.unwrap();
         assert_eq!(&history.borrow()[1..], ["StopDiscovery"]);
         assert_eq!(output.status.code(), Some(130));
         assert!(output.stdout.is_empty());
