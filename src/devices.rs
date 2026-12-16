@@ -18,6 +18,7 @@ pub struct Keyboard {
     pub id: String,
     pub name: String,
     pub link: Link,
+    pub battery: Option<u8>,
 }
 
 impl Keyboard {
@@ -79,7 +80,13 @@ impl Inventory {
                 (false, true, false) => Link::Saved,
                 (false, true, true) => Link::Connected,
             };
+            let battery = interfaces
+                .get("org.bluez.Battery1")
+                .and_then(|values| values.get("Percentage"))
+                .and_then(Variant::get::<u8>)
+                .filter(|value| *value <= 100);
             keyboards.push(Keyboard {
+                battery,
                 path,
                 id,
                 name,
