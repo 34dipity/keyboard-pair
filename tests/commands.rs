@@ -1,5 +1,20 @@
 use std::process::{Command, Output};
 
+#[test]
+fn desktop_entry_and_default_mode_explain_headless_options() {
+    for args in [&[][..], &["gui"]] {
+        let result = run(args);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        let error = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            error.contains("display") && error.contains("keyboard-pair scan"),
+            "{error}"
+        );
+        assert!(!error.contains("panicked"));
+    }
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_keyboard-pair"))
         .args(args)
