@@ -403,6 +403,15 @@ fn legacy_display_requires_a_valid_code_for_the_selected_keyboard() {
                 .await
                 .unwrap();
             assert_eq!(visible.borrow().as_deref(), Some("000098"));
+            for (method, args) in [
+                ("DisplayPinCode", message("000098")),
+                ("DisplayPinCode", message("123456")),
+                ("DisplayPasskey", report(DEVICE, 98, 1)),
+            ] {
+                let update = agent.call(&radio.service, method, args).await;
+                assert!(update.is_err(), "replaced the legacy PIN");
+                assert_eq!(visible.borrow().as_deref(), Some("000098"));
+            }
             radio.paired.set(true);
             pair.return_value(None);
             radio.end(&agent).await;
@@ -642,7 +651,7 @@ fn delivers_the_full_passkey_updates_progress_and_clears_the_screen() {
         };
         let exchange = async {
             let (agent, pair) = radio.begin().await;
-            for n in [0, 1, 6] {
+            for n in [0, 1, 3, 2, 0, 6] {
                 agent
                     .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, n))
                     .await
@@ -651,6 +660,17 @@ fn delivers_the_full_passkey_updates_progress_and_clears_the_screen() {
                     screen.borrow().last(),
                     Some(&Some(("000042".to_owned(), Some(n))))
                 );
+            }
+            for (method, args) in [
+                ("DisplayPasskey", report(DEVICE, 43, 3)),
+                (
+                    "DisplayPinCode",
+                    (ObjectPath::try_from(DEVICE).unwrap(), "000042").to_variant(),
+                ),
+            ] {
+                let update = agent.call(&radio.service, method, args).await;
+                assert!(update.is_err(), "replaced the passkey");
+                assert_eq!(screen.borrow().len(), 6);
             }
             radio.paired.set(true);
             pair.return_value(None);
