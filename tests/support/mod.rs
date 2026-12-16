@@ -85,7 +85,24 @@ impl Bus {
         self.bluez()
     }
 
+    pub fn gui(&self) -> Command {
+        let mut command = self.command();
+        command
+            .arg("gui")
+            .env("DISPLAY", std::env::var_os("DISPLAY").unwrap())
+            .env("GDK_BACKEND", "x11")
+            .env("GTK_A11Y", "atspi")
+            .env("AT_SPI_BUS_ADDRESS", self.address.trim())
+            .env("DBUS_SESSION_BUS_ADDRESS", "invalid:")
+            .env("GIO_USE_VFS", "local");
+        command
+    }
+
     pub fn bluez(&self) -> DBusConnection {
+        self.service("org.bluez")
+    }
+
+    pub fn service(&self, name: &str) -> DBusConnection {
         let conn = self.connection();
         let reply = conn
             .call_sync(
@@ -93,7 +110,7 @@ impl Bus {
                 "/org/freedesktop/DBus",
                 "org.freedesktop.DBus",
                 "RequestName",
-                Some(&("org.bluez", 4_u32).to_variant()),
+                Some(&(name, 4_u32).to_variant()),
                 None,
                 DBusCallFlags::NONE,
                 3000,
