@@ -13,7 +13,10 @@ Include the device name, a short identifier, connection status, and battery leve
 Offer one [action](https://developer.gnome.org/hig/patterns/controls/buttons.html) per eligible keyboard.
 Use Pair for a new keyboard and Connect for a saved keyboard.
 Omit both actions for blocked keyboards, connected keyboards, and devices on an inactive adapter.
+Follow the [connection state](https://bluez.readthedocs.io/en/latest/device-api/) while the list is visible.
+When the focused action disappears, move focus to Scan.
 Clear the rows when the Bluetooth service stops.
+Keep a scan failure visible until the user can retry.
 Keep Scan available to refresh the list.
 
 Use short [labels](https://developer.gnome.org/hig/guidelines/writing-style.html) and give each action a descriptive [name for screen readers](https://developer.gnome.org/hig/guidelines/accessibility.html).
@@ -28,7 +31,7 @@ Display all six digits from the [BlueZ agent](https://bluez.readthedocs.io/en/la
 Show the number of digits entered when available.
 The count measures input, so a [time estimate](https://developer.gnome.org/hig/patterns/feedback/progress-bars.html) would mislead users.
 Clear the code when the prompt ends.
-Report the [connection state](https://bluez.readthedocs.io/en/latest/device-api/) and offer a way to retry on failure.
+Report the connection state and offer a way to retry on failure.
 
 ## Use the terminal
 
