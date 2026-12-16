@@ -275,6 +275,11 @@ fn dismiss_only_on_a_bluez_request_and_keep_waiting_for_the_outcome() {
                 .await
                 .unwrap();
             assert!(!visible.get());
+            let late = agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 6))
+                .await;
+            assert!(late.is_err());
+            assert!(!visible.get());
             radio.paired.set(true);
             pair.return_value(None);
             radio.end(&agent).await;
