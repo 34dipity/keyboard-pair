@@ -91,8 +91,16 @@ impl Bluez {
             Link::Connected => return Ok(current),
             Link::Saved => {}
         }
-        self.call(&current.path, "org.bluez.Device1", "Connect", None, 30_000)
-            .await?;
+        match self
+            .call(&current.path, "org.bluez.Device1", "Connect", None, 30_000)
+            .await
+        {
+            Ok(_) => {}
+            Err(Error::Call(_, source))
+                if gio::DBusError::remote_error(&source).as_deref()
+                    == Some("org.bluez.Error.AlreadyConnected") => {}
+            Err(error) => return Err(error),
+        }
         let after = self.refresh(&current).await?;
         if after.link != Link::Connected {
             return Err(Error::Disconnected);
