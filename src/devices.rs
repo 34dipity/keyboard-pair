@@ -14,9 +14,52 @@ pub fn is_keyboard(properties: &Properties) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_keyboard;
+    use super::{Inventory, Link, is_keyboard};
     use gio::glib::prelude::*;
+    use gio::glib::{Variant, variant::ObjectPath};
     use std::collections::BTreeMap;
+
+    fn snapshot(devices: &[(&str, &str, bool, bool)]) -> Variant {
+        let mut objects = BTreeMap::new();
+        for (id, name, paired, connected) in devices {
+            let path =
+                ObjectPath::try_from(format!("/org/bluez/hci0/dev_00_11_22_33_{id}")).unwrap();
+            let properties = BTreeMap::from([
+                ("Icon", "input-keyboard".to_variant()),
+                ("Name", name.to_variant()),
+                ("Paired", paired.to_variant()),
+                ("Connected", connected.to_variant()),
+            ]);
+            objects.insert(path, BTreeMap::from([("org.bluez.Device1", properties)]));
+        }
+        (objects,).to_variant()
+    }
+
+    #[test]
+    fn reads_saved_and_connected_as_distinct_states() {
+        let reply = snapshot(&[
+            ("AB_CD", "Aria", false, false),
+            ("AB_CE", "Birch", true, false),
+            ("AB_CF", "Cedar", true, true),
+            ("AB_D0", "Dune", false, true),
+        ]);
+        let inventory = Inventory::decode(&reply).unwrap();
+        let rows: Vec<_> = inventory
+            .keyboards
+            .iter()
+            .map(|k| (k.name.as_str(), k.id.as_str(), k.link))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Aria", "hci0/ABCD", Link::Available),
+                ("Birch", "hci0/ABCE", Link::Saved),
+                ("Cedar", "hci0/ABCF", Link::Connected),
+                ("Dune", "hci0/ABD0", Link::Available),
+            ]
+        );
+        assert!(Inventory::decode(&"incomplete".to_variant()).is_err());
+    }
 
     #[test]
     fn detects_keyboards_without_treating_all_input_devices_as_keyboards() {
