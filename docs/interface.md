@@ -5,12 +5,16 @@
 Open one resizable [window](https://developer.gnome.org/hig/patterns/containers/windows.html) from the [app menu](https://specifications.freedesktop.org/desktop-entry-spec/latest/recognized-keys.html).
 Use a [keyboard icon](https://developer.gnome.org/hig/guidelines/app-icons.html) and the name Keyboard Pairing.
 Keep the device list and controls in one column so that [narrow windows](https://developer.gnome.org/hig/guidelines/adaptive.html) can wrap text and scroll vertically.
+Use the [viewport width](https://docs.gtk.org/gtk4/property.Adjustment.page-size.html) to stack actions below labels when the width falls below 464 pixels.
+The app uses 464 pixels because the [layout tests](../src/window/tests.rs) check that the slot name and action fit side by side at that width with enlarged text.
 
 Show REALFORCE slots first in the [list](https://developer.gnome.org/hig/patterns/containers/boxed-lists.html).
 Include the device name, a short identifier, connection status, and battery level when available.
 Offer one [action](https://developer.gnome.org/hig/patterns/controls/buttons.html) per eligible keyboard.
 Use Pair for a new keyboard and Connect for a saved keyboard.
-Omit both actions for blocked and connected keyboards.
+Omit both actions for blocked keyboards, connected keyboards, and devices on an inactive adapter.
+Clear the rows when the Bluetooth service stops.
+Keep Scan available to refresh the list.
 
 Use short [labels](https://developer.gnome.org/hig/guidelines/writing-style.html) and give each action a descriptive [name for screen readers](https://developer.gnome.org/hig/guidelines/accessibility.html).
 Support [keyboard navigation](https://developer.gnome.org/hig/guidelines/keyboard.html) and a mouse throughout pairing.
