@@ -4,6 +4,43 @@ use gtk::prelude::*;
 use keyboard_pair::{bluez::Bluez, window};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
+#[gtk::test]
+async fn cancel_or_close_clears_the_prompt_and_waits_for_cleanup() {
+    for close in [false, true] {
+        let bus = Bus::start();
+        let mut radio = Radio::start(&bus);
+        let window = open(&bus);
+        wait_for(|| label(&window, "Available")).await;
+        button(&window, "Pair").emit_clicked();
+        let (agent, pair) = radio.begin().await;
+        agent
+            .call(
+                &radio.service,
+                "DisplayPasskey",
+                report(support::DEVICE, 123, 2),
+            )
+            .await
+            .unwrap();
+        assert!(label(&window, "000123"));
+        if close {
+            window.close();
+        } else {
+            button(&window, "Cancel").emit_clicked();
+        }
+        let stop = radio.receive("CancelPairing").await;
+        assert!(!label(&window, "000123"));
+        pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
+        stop.return_value(None);
+        radio.end(&agent).await;
+        if !close {
+            wait_for(|| label(&window, "Pairing canceled")).await;
+            assert!(button(&window, "Pair").is_sensitive());
+            window.close();
+        }
+        wait_for(|| !window.is_visible()).await;
+    }
+}
+
 use crate::pairing::{Radio, report};
 
 #[gtk::test]
