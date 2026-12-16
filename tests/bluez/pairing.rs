@@ -8,6 +8,35 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn explain_pairing_failures_without_echoing_remote_details() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        for (failure, expected) in [
+            ("AuthenticationFailed", "six digits"),
+            ("AuthenticationRejected", "pairing mode"),
+            ("AuthenticationTimeout", "timed out"),
+            ("AuthenticationCanceled", "canceled"),
+            ("ConnectionAttemptFailed", "Wake"),
+        ] {
+            let exchange = async {
+                let (agent, pair) = radio.begin().await;
+                pair.return_dbus_error(&format!("org.bluez.Error.{failure}"), "123456");
+                radio.end(&agent).await;
+            };
+            let (result, ()) = join!(
+                client.pair(&keyboard, |_| {}, std::future::pending()),
+                exchange
+            );
+            let reason = result.unwrap_err().to_string();
+            assert!(reason.contains(expected), "{reason}");
+            assert!(!reason.contains("123456"));
+        }
+    });
+}
+
+#[test]
 fn terminal_uses_one_line_for_the_code_and_erases_it_before_the_result() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
