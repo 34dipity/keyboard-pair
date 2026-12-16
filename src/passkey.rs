@@ -1,3 +1,25 @@
+pub struct Passkey {
+    digits: String,
+    entered: u16,
+}
+
+impl Passkey {
+    pub fn number(number: u32, entered: u16) -> Option<Self> {
+        Some(Self {
+            digits: format!("{number:06}"),
+            entered,
+        })
+    }
+
+    pub fn digits(&self) -> &str {
+        &self.digits
+    }
+
+    pub fn entered(&self) -> u16 {
+        self.entered
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Passkey;
