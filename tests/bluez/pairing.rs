@@ -8,6 +8,26 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn timeout_stops_the_pairing_attempt_before_unregistering() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            pair.return_dbus_error("org.freedesktop.DBus.Error.NoReply", "No reply");
+            radio.receive("CancelPairing").await.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(&keyboard, |_| {}, std::future::pending()),
+            exchange
+        );
+        assert!(result.unwrap_err().to_string().contains("timed out"));
+    });
+}
+
+#[test]
 fn explain_pairing_failures_without_echoing_remote_details() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
