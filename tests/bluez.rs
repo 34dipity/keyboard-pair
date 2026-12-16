@@ -330,6 +330,8 @@ fn check_scan_interrupt(args: &[&str], interrupt: &str) {
         let service = bus.bluez();
         let history = Rc::new(RefCell::new(Vec::new()));
         let calls = history.clone();
+        let pid = Rc::new(std::cell::Cell::new(None::<u32>));
+        let repeat = pid.clone();
         let (start, started) = futures::channel::oneshot::channel();
         let start = RefCell::new(Some(start));
         support::serve(
@@ -339,6 +341,16 @@ fn check_scan_interrupt(args: &[&str], interrupt: &str) {
             "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
             move |method, _, reply| {
                 calls.borrow_mut().push(method.to_owned());
+                if method == "StopDiscovery" {
+                    let target = repeat.get().unwrap().to_string();
+                    assert!(
+                        Command::new("kill")
+                            .args(["-INT", &target])
+                            .status()
+                            .unwrap()
+                            .success()
+                    );
+                }
                 reply.return_value(None);
                 if let Some(sender) = start.borrow_mut().take() {
                     sender.send(()).unwrap();
@@ -353,6 +365,7 @@ fn check_scan_interrupt(args: &[&str], interrupt: &str) {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        pid.set(Some(child.id()));
         let pid = child.id().to_string();
         let exit = gio::spawn_blocking(move || child.wait_with_output().unwrap()).fuse();
         pin_mut!(exit);
@@ -371,7 +384,11 @@ fn check_scan_interrupt(args: &[&str], interrupt: &str) {
             ["StartDiscovery", "StopDiscovery"],
             "missing cleanup for {interrupt}"
         );
-        assert_eq!(output.status.code(), Some(130));
+        assert_eq!(
+            output.status.code(),
+            Some(130),
+            "cleanup interrupted for {interrupt}"
+        );
         assert!(output.stdout.is_empty());
     });
 }
