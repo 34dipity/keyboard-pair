@@ -8,6 +8,42 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn redirected_prompts_cannot_write_a_passkey_into_a_file() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let mut command = bus.command();
+        let result =
+            gio::spawn_blocking(move || command.args(["pair", "REALFORCE_1"]).output().unwrap())
+                .await
+                .unwrap();
+        let error = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            error.contains("terminal") && error.contains("gui"),
+            "{error}"
+        );
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
+fn saved_keyboard_by_short_id_needs_no_code_or_display() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        radio.paired.set(true);
+        let mut command = bus.command();
+        let result =
+            gio::spawn_blocking(move || command.args(["pair", "hci0/4455"]).output().unwrap())
+                .await
+                .unwrap();
+        assert!(result.status.success());
+        assert_eq!(result.stdout, b"REALFORCE_1    hci0/4455    Connected\n");
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
 fn cancellation_during_registration_only_unregisters_the_agent() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
