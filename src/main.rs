@@ -195,6 +195,12 @@ async fn search(client: &Bluez, seconds: u64, query: Option<&str>) -> Result<Inv
 }
 
 fn print_keyboards(rows: &[Keyboard]) -> Result<(), Error> {
+    if rows.is_empty() {
+        writeln!(
+            io::stderr(),
+            "No keyboards found. Put the keyboard in pairing mode and run keyboard-pair scan."
+        )?;
+    }
     for keyboard in rows {
         writeln!(
             io::stdout(),
