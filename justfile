@@ -7,6 +7,9 @@ default:
 
 check: _lint test audit
 
+check-bluez:
+    cargo run --quiet --locked --package xtask -- check-bluez
+
 _lint:
     just --unstable --fmt --check
     cargo fmt --all --check
