@@ -60,7 +60,7 @@ pub struct InvalidSnapshot;
 #[error("Several keyboards match. Select a device in the app or use its unique ID.")]
 pub struct Ambiguous;
 
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Inventory {
     pub keyboards: Vec<Keyboard>,
     pub has_adapter: bool,
