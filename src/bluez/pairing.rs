@@ -2,7 +2,7 @@ use super::{Bluez, CONTROL_MS, Error, Keyboard, Link, finish};
 use crate::passkey::Passkey;
 use futures::{FutureExt, pin_mut, select_biased};
 use gio::glib::{Variant, prelude::*, variant::ObjectPath};
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 const MANAGER: &str = "org.bluez.AgentManager1";
 const AGENT: &str = "org.bluez.Agent1";
@@ -20,7 +20,10 @@ const INTERFACE: &str = r#"
   </interface>
 </node>"#;
 
-type Display = Rc<dyn Fn(Option<Passkey>)>;
+struct Prompt {
+    show: Box<dyn Fn(Option<Passkey>)>,
+    active: Cell<bool>,
+}
 
 fn code_for(path: &ObjectPath, method: &str, message: &Variant) -> Option<Passkey> {
     let (device, code) = match method {
@@ -42,7 +45,7 @@ impl Bluez {
         &self,
         path: &ObjectPath,
         keyboard: &Keyboard,
-        show: Display,
+        prompt: Rc<Prompt>,
     ) -> Result<gio::RegistrationId, Error> {
         let info = gio::DBusNodeInfo::for_xml(INTERFACE)
             .map_err(|_| Error::Agent)?
@@ -54,12 +57,13 @@ impl Bluez {
             .register_object(path, &info)
             .method_call(move |_, sender, _, _, method, args, request| {
                 if sender == Some(service.as_str()) && method == "Cancel" {
-                    show(None);
+                    (prompt.show)(None);
                     request.return_value(None);
                 } else if sender == Some(service.as_str())
+                    && prompt.active.get()
                     && let Some(code) = code_for(&target, method, &args)
                 {
-                    show(Some(code));
+                    (prompt.show)(Some(code));
                     request.return_value(None);
                 } else {
                     request.return_dbus_error(
@@ -83,9 +87,12 @@ impl Bluez {
             return self.connect(&current).await;
         }
         let path = ObjectPath::try_from("/app/keyboard_pair/agent").map_err(|_| Error::Agent)?;
-        let show: Display = Rc::new(display);
-        let registration = self.export(&path, &current, show.clone())?;
-        let result = self.request(&current, &path, &show, cancel).await;
+        let prompt = Rc::new(Prompt {
+            show: Box::new(display),
+            active: Cell::new(false),
+        });
+        let registration = self.export(&path, &current, prompt.clone())?;
+        let result = self.request(&current, &path, &prompt, cancel).await;
         let cleanup = self
             .connection
             .unregister_object(registration)
@@ -98,7 +105,7 @@ impl Bluez {
         &self,
         keyboard: &Keyboard,
         agent: &ObjectPath,
-        show: &Display,
+        prompt: &Prompt,
         cancel: impl Future<Output = ()>,
     ) -> Result<(), Error> {
         let registration = (agent, "DisplayOnly").to_variant();
@@ -110,6 +117,7 @@ impl Bluez {
             CONTROL_MS,
         )
         .await?;
+        prompt.active.set(true);
         let pair = self
             .call(&keyboard.path, DEVICE, "Pair", None, 90_000)
             .fuse();
@@ -119,7 +127,8 @@ impl Bluez {
             reply = pair => reply.map(|_| ()),
             () = cancel => Err(Error::Cancelled),
         };
-        show(None);
+        prompt.active.set(false);
+        (prompt.show)(None);
         let result = if matches!(result, Err(Error::Cancelled)) {
             let stop = self
                 .call(&keyboard.path, DEVICE, "CancelPairing", None, CONTROL_MS)
