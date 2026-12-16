@@ -1,3 +1,4 @@
+use crate::devices::{Keyboard, Link};
 use gtk::{Orientation, prelude::*};
 
 pub const APP_ID: &str = "local.keyboardpair.KeyboardPairing";
@@ -22,6 +23,8 @@ struct View {
     window: gtk::Window,
     title: gtk::Label,
     scan: gtk::Button,
+    status: gtk::Label,
+    list: gtk::ListBox,
     guide: gtk::Label,
 }
 
@@ -51,6 +54,10 @@ impl View {
                 .build(),
             title: heading("Bluetooth Keyboards"),
             scan: gtk::Button::with_mnemonic("_Scan"),
+            status: text(""),
+            list: gtk::ListBox::builder()
+                .selection_mode(gtk::SelectionMode::None)
+                .build(),
             guide: text(
                 "Press Fn+P, then hold Fn and press a free slot number from 1 to 4.\nPress Fn+5 to return to USB.",
             ),
@@ -67,6 +74,9 @@ impl View {
         view.scan.set_valign(gtk::Align::Center);
         header.append(&view.scan);
         page.append(&header);
+        page.append(&view.status);
+        page.append(&view.list);
+        view.render(&[], |_| {});
         let help = gtk::Box::new(Orientation::Vertical, 8);
         let keyboard = heading("REALFORCE R3");
         keyboard.add_css_class("heading");
@@ -79,6 +89,53 @@ impl View {
             .build();
         view.window.set_child(Some(&scroll));
         view
+    }
+
+    fn message(&self, value: &str) {
+        self.status.set_text(value);
+        self.status.set_visible(!value.is_empty());
+    }
+
+    fn render(&self, keyboards: &[Keyboard], select: impl Fn(Keyboard) + Clone + 'static) {
+        self.list.remove_all();
+        self.list.set_visible(!keyboards.is_empty());
+        self.message(if keyboards.is_empty() {
+            "Put the keyboard in pairing mode and select Scan."
+        } else {
+            ""
+        });
+        for keyboard in keyboards {
+            let row = gtk::ListBoxRow::builder()
+                .activatable(false)
+                .selectable(false)
+                .focusable(false)
+                .build();
+            let line = gtk::Box::new(Orientation::Horizontal, 12);
+            let info = gtk::Box::new(Orientation::Vertical, 5);
+            info.set_hexpand(true);
+            let name = text(&keyboard.name);
+            name.add_css_class("heading");
+            info.append(&name);
+            info.append(&text(&format!("{}    {}", keyboard.id, keyboard.summary())));
+            line.append(&info);
+            let action = match keyboard.link {
+                Link::Available => Some("Pair"),
+                Link::Saved => Some("Connect"),
+                Link::Blocked | Link::Connected => None,
+            };
+            if let Some(action) = action {
+                let button = gtk::Button::with_label(action);
+                button.set_valign(gtk::Align::Center);
+                let label = format!("{action} {} {}", keyboard.name, keyboard.id);
+                button.update_property(&[gtk::accessible::Property::Label(&label)]);
+                let select = select.clone();
+                let chosen = keyboard.clone();
+                button.connect_clicked(move |_| select(chosen.clone()));
+                line.append(&button);
+            }
+            row.set_child(Some(&line));
+            self.list.append(&row);
+        }
     }
 }
 
