@@ -354,6 +354,13 @@ async fn pair_while_scanning_and_show_all_six_digits_until_bluez_finishes() {
     assert!(label(&window, "hci0/4455"));
     assert!(button(&window, "Cancel").is_sensitive());
     for count in [0, 3, 6] {
+        if count == 3 {
+            assert!(press(
+                &window,
+                gtk::gdk::Key::r,
+                gtk::gdk::ModifierType::CONTROL_MASK
+            ));
+        }
         agent
             .call(
                 &radio.service,
@@ -365,6 +372,7 @@ async fn pair_while_scanning_and_show_all_six_digits_until_bluez_finishes() {
         assert!(label(&window, "000042"));
         assert!(label(&window, &format!("{count} of 6")));
         assert!(label(&window, "Enter"));
+        assert!(button(&window, "Cancel").is_focus());
         assert!(!label(&window, "Scan"));
     }
     agent
