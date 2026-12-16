@@ -8,6 +8,45 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn terminal_interrupt_erases_the_code_and_stops_pairing() {
+    use std::io::Write;
+    use std::process::Stdio;
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let mut child = bus
+            .terminal("REALFORCE_1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut keys = child.stdin.take().unwrap();
+        let app = gio::spawn_blocking(move || child.wait_with_output().unwrap());
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 42, 3))
+                .await
+                .unwrap();
+            keys.write_all(b"\x03").unwrap();
+            let stop = radio.receive("CancelPairing").await;
+            pair.return_dbus_error("org.bluez.Error.AuthenticationCanceled", "Canceled");
+            stop.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = run_pairing(app, exchange).await;
+        let output = result.unwrap();
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(130), "{text:?}");
+        let (_, after) = text.split_once("000042    3/6").unwrap();
+        let (_, after) = after.split_once("\r\x1b[2K").expect("code was not erased");
+        assert!(after.contains("Pairing canceled."), "{after:?}");
+        assert!(!after.contains("000042"));
+        assert!(radio.calls.try_recv().is_err());
+    });
+}
+
+#[test]
 fn a_missing_keyboard_needs_a_terminal_before_scanning() {
     run(async |bus| {
         let service = bus.bluez();
