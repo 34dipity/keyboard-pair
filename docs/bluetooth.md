@@ -3,8 +3,10 @@
 ## Find keyboards
 
 The client reads [managed objects](https://dbus.freedesktop.org/doc/dbus-specification.html#standard-interfaces-objectmanager) from BlueZ on the system bus.
-The client reads the inventory again when interfaces or properties change during a scan.
-The client refreshes the list only when the inventory changes.
+The client listens for interface changes and [property changes](https://dbus.freedesktop.org/doc/dbus-specification.html#standard-interfaces-properties) before requesting a snapshot.
+The window tracks the connection while the list is open, even between scans.
+The client refreshes rows only when the keyboard list changes.
+A [change of service](adr/end-pairing-when-bluez-restarts.md) clears the list and requires a fresh scan.
 
 Each powered [adapter](https://bluez.readthedocs.io/en/latest/adapter-api/) can start a discovery session.
 The client stops only the sessions it started, including when a later adapter fails.
@@ -57,6 +59,23 @@ The client checks `Paired` and `Bonded` before calling `Pair`.
 A saved keyboard can reconnect through `Connect`.
 The app reads `Connected` again before reporting success, even if BlueZ reports `AlreadyConnected`.
 The client leaves device removal and trust settings to the desktop.
+
+## Check the installed BlueZ interfaces
+
+Run `mise x -- just check-bluez` with BlueZ running and at least one known device.
+The [checker](../tools/xtask/src/bluez.rs) asks [busctl](https://www.freedesktop.org/software/systemd/man/latest/busctl.html) for [introspection XML](https://dbus.freedesktop.org/doc/dbus-specification.html#introspection-format).
+The check leaves the service, discovery sessions, and pairings untouched.
+
+The checker compares the methods of `ObjectManager`, `AgentManager1`, `Adapter1`, and `Device1` with the signatures the app uses.
+It checks the types and read access of the properties the app reads.
+The check targets BlueZ 5.72 and requires `Bonded`.
+The client can also use `Paired` on systems without `Bonded`.
+
+The checker tests optional keyboard properties and `Battery1` when present.
+It reports interface names and omits device addresses.
+The [fixtures](../tools/xtask/tests/command/bluez.rs) cover missing members, incorrect types, and incomplete reads.
+The check covers the declared interfaces.
+Pairing behavior needs a separate test.
 
 ## Check the behavior
 
