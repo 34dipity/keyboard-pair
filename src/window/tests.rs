@@ -24,15 +24,20 @@ fn legacy_prompt_shows_the_code_without_a_fictitious_entry_count() {
 
 #[gtk::test]
 async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
+    check_large_text("Sans 18", Link::Available, "large").await;
+    check_large_text("DejaVu Sans 18", Link::Saved, "wide-font").await;
+}
+
+async fn check_large_text(font_name: &str, link: Link, preview: &str) {
     let view = View::new();
     let settings = gtk::Settings::default().unwrap();
     let old = settings.gtk_font_name();
-    settings.set_gtk_font_name(Some("Sans 18"));
-    let target = keyboard(1, Link::Available);
+    settings.set_gtk_font_name(Some(font_name));
+    let target = keyboard(1, link);
     view.render(std::slice::from_ref(&target), |_| {});
     view.window.set_default_size(360, 500);
     view.window.present();
-    painted(&view.window, "large-list").await;
+    painted(&view.window, &format!("{preview}-list")).await;
     let title_lines = view.title.layout().line_count();
     let name_lines = descendants(&view.list)
         .into_iter()
@@ -44,7 +49,7 @@ async fn enlarged_desktop_text_keeps_every_digit_inside_a_narrow_window() {
     let prompt = Prompt::new(&target);
     view.window.set_child(Some(&prompt.page));
     prompt.display(Passkey::number(21743, 2));
-    painted(&view.window, "large-code").await;
+    painted(&view.window, &format!("{preview}-code")).await;
     let digits = descendants(&prompt.page)
         .into_iter()
         .filter_map(|w| w.downcast::<gtk::Label>().ok())
