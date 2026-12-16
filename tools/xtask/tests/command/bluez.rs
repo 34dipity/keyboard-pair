@@ -48,7 +48,9 @@ fn radio(root: &str, manager: &str, adapter: &str) -> Output {
 
 fn inspect(root: &str, manager: &str, adapter: &str, device: &str) -> Output {
     let project = Project::new();
-    project.write("busctl",r#"#!/bin/sh
+    project.write(
+        "busctl",
+        r#"#!/bin/sh
 test "$#" = 7 || exit 41
 test "$1 $2 $3 $4 $5 $6" = "--system --auto-start=no --no-pager --xml-interface introspect org.bluez" || exit 42
 case "$7" in
@@ -56,9 +58,12 @@ case "$7" in
   /org/bluez) printf '%s' "$MANAGER_XML" ;;
   /org/bluez/hci3) printf '%s' "$ADAPTER_XML" ;;
   /org/bluez/hci3/dev_00_11_22_33_44_55) printf '%s' "$DEVICE_XML" ;;
-  *) exit 43 ;;
+  *) printf '%s' "$DEVICE_XML"
+     printf '%s' "$7" >&2
+     exit 43 ;;
 esac
-"#);
+"#,
+    );
     std::fs::set_permissions(
         project.0.join("busctl"),
         std::fs::Permissions::from_mode(0o700),
@@ -73,6 +78,51 @@ esac
         .env("DEVICE_XML", device)
         .output()
         .unwrap()
+}
+
+#[test]
+fn check_bluez_rejects_ambiguous_or_incomplete_introspection() {
+    let wrong_root = MANAGER
+        .replacen("<node>", "<data>", 1)
+        .replace("</node>", "</data>");
+    let duplicate = MANAGER.replace(
+        "</interface>",
+        r#"<method name="UnregisterAgent"><arg type="o"/></method></interface>"#,
+    );
+    let nested = MANAGER
+        .replace("<interface ", r#"<node name="child"><interface "#)
+        .replace("</interface>", "</interface></node>");
+    for (input, reason) in [
+        (wrong_root, "Missing D-Bus node"),
+        (duplicate, "Duplicate method"),
+        (nested, "Missing interface"),
+    ] {
+        let output = check(ROOT, &input);
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8(output.stderr).unwrap().contains(reason),
+            "{reason}"
+        );
+    }
+    let second = ADAPTER.replace("</node>", r#"<node name="dev_11_22_33_44_55_66"/></node>"#);
+    let failure = radio(ROOT, MANAGER, &second);
+    assert!(!failure.status.success());
+    let message = String::from_utf8(failure.stderr).unwrap();
+    assert!(message.contains("Cannot inspect BlueZ") && message.contains("43"));
+    assert!(!message.contains("dev_"));
+    assert!(failure.stdout.is_empty());
+}
+
+#[test]
+fn check_bluez_reads_only_direct_child_objects() {
+    let extra = r#"<annotation name="hci7" value="yes"/><node name="hci3/dev_other"/>"#;
+    let nested = MANAGER.replace("</node>", &format!("{extra}</node>"));
+    assert!(check(ROOT, &nested).status.success());
+    let misplaced = MANAGER.replace(
+        "<node name=\"hci3\"/>",
+        r#"<node name="profiles"><node name="hci3"/></node>"#,
+    );
+    assert!(!check(ROOT, &misplaced).status.success());
 }
 
 #[test]
