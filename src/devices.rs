@@ -110,10 +110,8 @@ impl Inventory {
                 continue;
             };
             let id = device_id(&path, props).ok_or(InvalidSnapshot)?;
-            let advertised = props.get("Name").and_then(Variant::str).map(label);
-            let name = props
-                .get("Alias")
-                .and_then(Variant::str)
+            let advertised = string(props, "Name").map(label);
+            let name = string(props, "Alias")
                 .filter(|name| !name.trim().is_empty())
                 .map(label)
                 .or_else(|| advertised.clone())
@@ -204,6 +202,13 @@ fn device_id(path: &ObjectPath, properties: &Properties) -> Option<String> {
         })
 }
 
+fn string<'a>(properties: &'a Properties, key: &str) -> Option<&'a str> {
+    properties
+        .get(key)
+        .filter(|value| value.is::<String>())
+        .and_then(Variant::str)
+}
+
 fn label(name: &str) -> String {
     let parts: Vec<_> = name
         .split(|c: char| c.is_whitespace() || c.is_control() || matches!(c,
@@ -225,7 +230,7 @@ fn keyboard_class(class: u32) -> bool {
 }
 
 fn is_keyboard(properties: &Properties) -> bool {
-    properties.get("Icon").and_then(Variant::str) == Some("input-keyboard")
+    string(properties, "Icon") == Some("input-keyboard")
         || properties.get("Appearance").and_then(Variant::get::<u16>) == Some(0x03c1)
         || properties
             .get("Class")
@@ -234,9 +239,7 @@ fn is_keyboard(properties: &Properties) -> bool {
         || (["Class", "Appearance", "Icon"]
             .iter()
             .all(|key| !properties.contains_key(*key))
-            && properties
-                .get("Name")
-                .and_then(Variant::str)
+            && string(properties, "Name")
                 .and_then(realforce_slot)
                 .is_some())
 }
