@@ -102,6 +102,22 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
+    fn neutralizes_control_sequences_and_preserves_readable_names() {
+        let input = snapshot(&[
+            (
+                "00_01",
+                "  Type\nBoard\u{1b}[2J\u{202e}\u{0085}",
+                false,
+                false,
+            ),
+            ("00_02", " \t  ", true, true),
+        ]);
+        let names = Inventory::decode(&input).unwrap().keyboards;
+        assert_eq!(names[0].name, "Keyboard");
+        assert_eq!(names[1].name, "Type Board [2J");
+    }
+
+    #[test]
     fn orders_slots_before_other_names_with_stable_ties() {
         let reply = snapshot(&[
             ("00_01", "Zeta", false, false),
