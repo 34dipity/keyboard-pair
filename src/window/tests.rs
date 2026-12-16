@@ -1,6 +1,31 @@
 use super::View;
 use gtk::prelude::*;
 
+#[gtk::test]
+fn preserve_focus_by_device_and_return_to_scan_if_the_action_disappears() {
+    let view = View::new();
+    let first = keyboard(1, Link::Available);
+    let second = keyboard(2, Link::Saved);
+    view.render(&[first.clone(), second.clone()], |_| {});
+    view.window.present();
+    assert!(view.scan.grab_focus());
+    assert!(view.window.child_focus(gtk::DirectionType::TabForward));
+    let action = |i| {
+        descendants(&view.list.row_at_index(i).unwrap())
+            .into_iter()
+            .find_map(|w| w.downcast::<gtk::Button>().ok())
+            .unwrap()
+    };
+    assert!(action(0).is_focus(), "Tab must reach the first keyboard");
+    assert!(view.window.child_focus(gtk::DirectionType::TabForward));
+    assert!(action(1).is_focus());
+    view.render(&[second, first], |_| {});
+    assert!(action(0).is_focus(), "focus must follow the device");
+    view.render(&[keyboard(2, Link::Connected)], |_| {});
+    assert!(view.scan.is_focus());
+    view.window.destroy();
+}
+
 fn monochrome(styles: &str) -> bool {
     styles
         .split('}')
