@@ -51,7 +51,7 @@ _mutation-slice image index count run:
 _mutate-copy index count run:
     test -f /.dockerenv && test "$PWD" = /work
     cargo clean --package keyboard-pair --package xtask
-    dbus-run-session -- xvfb-run -a cargo mutants --workspace --in-place --no-shuffle --timeout 60 --build-timeout 420 --cargo-arg=--locked --shard {{ quote(index + "/" + count) }} --output {{ quote("target/results/" + run + "/" + index + "-" + count) }} --caught --unviable
+    dbus-run-session -- xvfb-run -a cargo mutants --workspace --in-place --no-shuffle --timeout 90 --build-timeout 420 --cargo-arg=--locked --shard {{ quote(index + "/" + count) }} --output {{ quote("target/results/" + run + "/" + index + "-" + count) }} --caught --unviable
 
 install: _build (_install "target/release/keyboard-pair" bin data)
 

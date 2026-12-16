@@ -35,7 +35,10 @@ It mounts `target/mutation` for the build cache and results.
 A lock prevents two runs from using the same cache at once.
 The container has no network access.
 Each shard has a 15-minute limit, two CPUs, 2 GiB of memory, no swap, and a limit of 256 processes.
-A build has 420 seconds and a test run has 60 seconds.
+A build has 420 seconds and a test run has 90 seconds.
+The GTK tests share the main thread.
+If a change prevents the window from loading, each [window test](../tests/bluez/window.rs) can spend four seconds waiting.
+The remaining time covers the other tests and the result report.
 
 ## Interpret the results
 
