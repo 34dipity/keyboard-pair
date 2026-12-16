@@ -1,0 +1,10 @@
+[package]
+name = "keyboard-pair"
+edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = 0
