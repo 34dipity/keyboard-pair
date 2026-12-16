@@ -9,6 +9,8 @@ async fn stop_failure_preserves_the_error_and_requires_a_new_selection() {
     let bus = Bus::start();
     let service = bus.bluez();
     let connects = Rc::new(std::cell::Cell::new(0));
+    let started = Rc::new(std::cell::Cell::new(false));
+    let active = started.clone();
     let attempts = connects.clone();
     inventory(&service, || devices(true, false));
     support::serve(
@@ -26,10 +28,11 @@ async fn stop_failure_preserves_the_error_and_requires_a_new_selection() {
         support::ADAPTER,
         "org.bluez.Adapter1",
         "<method name='StartDiscovery'/><method name='StopDiscovery'/>",
-        |method, _, request| {
+        move |method, _, request| {
             if method == "StopDiscovery" {
                 request.return_dbus_error("org.bluez.Error.Failed", "Stop failed");
             } else {
+                active.set(true);
                 request.return_value(None);
             }
         },
@@ -37,7 +40,7 @@ async fn stop_failure_preserves_the_error_and_requires_a_new_selection() {
     let window = open(&bus);
     wait_for(|| label(&window, "Paired")).await;
     button(&window, "Scan").emit_clicked();
-    wait_for(|| label(&window, "Scanning")).await;
+    wait_for(|| label(&window, "Scanning") && started.get()).await;
     button(&window, "Connect").emit_clicked();
     wait_for(|| label(&window, "stop scanning")).await;
     assert_eq!(connects.get(), 0);
