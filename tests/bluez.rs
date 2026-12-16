@@ -240,6 +240,12 @@ fn reports_disabled_and_missing_adapters_before_waiting() {
         let client = Bluez::on(bus.connection()).await.unwrap();
         for (exists, text) in [(false, "No Bluetooth adapter"), (true, "Turn on Bluetooth")] {
             present.set(exists);
+            let mut command = bus.command();
+            let output = gio::spawn_blocking(move || command.arg("status").output().unwrap())
+                .await
+                .unwrap();
+            assert!(!output.status.success());
+            assert!(String::from_utf8(output.stderr).unwrap().contains(text));
             let error = client
                 .scan(std::future::ready(()), |_| Ok(false))
                 .await
