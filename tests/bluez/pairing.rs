@@ -8,6 +8,48 @@ use std::rc::Rc;
 use std::time::Duration;
 
 #[test]
+fn dismiss_only_on_a_bluez_request_and_keep_waiting_for_the_outcome() {
+    run(async |bus| {
+        let mut radio = Radio::start(bus);
+        let client = Bluez::on(bus.connection()).await.unwrap();
+        let keyboard = client.inventory().await.unwrap().keyboards.remove(0);
+        let visible = Rc::new(Cell::new(false));
+        let screen = visible.clone();
+        let exchange = async {
+            let (agent, pair) = radio.begin().await;
+            agent
+                .call(&radio.service, "DisplayPasskey", report(DEVICE, 23, 6))
+                .await
+                .unwrap();
+            assert!(
+                agent
+                    .call(&bus.connection(), "Cancel", ().to_variant())
+                    .await
+                    .is_err()
+            );
+            assert!(visible.get());
+            agent
+                .call(&radio.service, "Cancel", ().to_variant())
+                .await
+                .unwrap();
+            assert!(!visible.get());
+            radio.paired.set(true);
+            pair.return_value(None);
+            radio.end(&agent).await;
+        };
+        let (result, ()) = join!(
+            client.pair(
+                &keyboard,
+                move |key| screen.set(key.is_some()),
+                std::future::pending()
+            ),
+            exchange
+        );
+        assert_eq!(result.unwrap().link, Link::Connected);
+    });
+}
+
+#[test]
 fn legacy_display_requires_a_valid_code_for_the_selected_keyboard() {
     run(async |bus| {
         let mut radio = Radio::start(bus);
