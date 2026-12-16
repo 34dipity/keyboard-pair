@@ -25,13 +25,29 @@ pub fn open(
     let window = view.window.clone();
     window.set_application(app);
     let (send, mut actions) = mpsc::unbounded();
+    let closing = gio::Cancellable::new();
+    let close = {
+        let closed = closing.clone();
+        let send = send.clone();
+        move || {
+            closed.cancel();
+            let _ = send.unbounded_send(Action::Close);
+            glib::Propagation::Stop
+        }
+    };
+    window.connect_close_request(move |_| close());
     let keys = gtk::EventControllerKey::new();
     keys.set_name(Some("Keyboard Pairing"));
     let shortcuts = send.clone();
-    keys.connect_key_pressed(move |_, key, _, modifiers| {
+    keys.connect_key_pressed(move |keys, key, _, modifiers| {
         use gtk::gdk::{Key, ModifierType};
         let action = match (key, modifiers & gtk::accelerator_get_default_mod_mask()) {
-            (Key::w, ModifierType::CONTROL_MASK) => Action::Close,
+            (Key::w, ModifierType::CONTROL_MASK) => {
+                if let Some(window) = keys.widget().and_downcast::<gtk::Window>() {
+                    window.close();
+                }
+                return glib::Propagation::Stop;
+            }
             (Key::r, ModifierType::CONTROL_MASK) => Action::Scan,
             (Key::Escape, m) if m.is_empty() => Action::Cancel,
             _ => return glib::Propagation::Proceed,
@@ -40,11 +56,6 @@ pub fn open(
         glib::Propagation::Stop
     });
     window.add_controller(keys);
-    let close = send.clone();
-    window.connect_close_request(move |_| {
-        let _ = close.unbounded_send(Action::Close);
-        glib::Propagation::Stop
-    });
     let scan = send.clone();
     view.scan.connect_clicked(move |_| {
         let _ = scan.unbounded_send(Action::Scan);
@@ -52,10 +63,14 @@ pub fn open(
     view.message("Looking for saved keyboards…");
     window.present();
     glib::spawn_future_local(async move {
-        let load = async { connect().await?.inventory().await }.await;
-        match load {
-            Ok(inventory) => view.populate(inventory, &send),
-            Err(error) => view.message(&error.to_string()),
+        let load = async { connect().await?.inventory().await };
+        match gio::CancellableFuture::new(load, closing).await {
+            Ok(Ok(inventory)) => view.populate(inventory, &send),
+            Ok(Err(error)) => view.message(&error.to_string()),
+            Err(_) => {
+                view.window.destroy();
+                return;
+            }
         }
         let mut pending = None;
         loop {
