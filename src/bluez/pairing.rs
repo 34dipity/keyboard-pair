@@ -200,7 +200,7 @@ impl Bluez {
         }
         prompt.phase.set(Phase::Idle);
         (prompt.show)(None);
-        if matches!(result, Err(Error::Cancelled)) {
+        if matches!(result, Err(Error::Cancelled | Error::PairTimeout(_))) {
             let stop = self
                 .call(&keyboard.path, DEVICE, "CancelPairing", None, CONTROL_MS)
                 .await;

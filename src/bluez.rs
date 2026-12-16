@@ -13,6 +13,8 @@ pub enum Error {
     Agent,
     #[error("Pairing canceled.")]
     Cancelled,
+    #[error("Pairing timed out. Put the keyboard in pairing mode and try again.")]
+    PairTimeout(#[source] glib::Error),
     #[error("No Bluetooth adapter found. Check the adapter and try again.")]
     NoRadio,
     #[error("Turn on Bluetooth in system settings and try again.")]
@@ -39,6 +41,14 @@ pub enum Error {
 
 impl Error {
     fn call(method: &'static str, source: glib::Error) -> Self {
+        if method == "Pair"
+            && (source.matches(gio::IOErrorEnum::TimedOut)
+                || source.matches(gio::DBusError::NoReply)
+                || source.matches(gio::DBusError::TimedOut)
+                || source.matches(gio::DBusError::Timeout))
+        {
+            return Self::PairTimeout(source);
+        }
         let name = gio::DBusError::remote_error(&source);
         let message = match (method, name.as_deref()) {
             ("Pair", Some("org.bluez.Error.AuthenticationFailed")) => {
