@@ -33,11 +33,24 @@ audit:
 audit-snapshot:
     cargo run --quiet --locked --package xtask -- audit-snapshot
 
+mutants_repo := "sourcefrog/cargo-mutants"
+mutants_tag := "v27.1.0"
+mutants_sha256 := "dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e"
+mutants_archive := "target/tool-downloads/cargo-mutants-" + mutants_tag + ".tar.gz"
+
+just_repo := "casey/just"
+just_tag := "1.60.0"
+just_sha256 := "c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131"
+just_archive := "target/tool-downloads/just-" + just_tag + "-x86_64-unknown-linux-musl.tar.gz"
+
 _mutation-image:
     mkdir -p target/tool-downloads
-    gh release download v27.1.0 --repo sourcefrog/cargo-mutants --pattern cargo-mutants-x86_64-unknown-linux-gnu.tar.gz --dir target/tool-downloads --skip-existing
-    gh release download 1.60.0 --repo casey/just --pattern just-1.60.0-x86_64-unknown-linux-musl.tar.gz --dir target/tool-downloads --skip-existing
-    docker build --build-arg "uid=$(id -u)" --iidfile target/mutation-image --file checks/mutation.Dockerfile .
+    gh release download {{ quote(mutants_tag) }} --repo {{ quote(mutants_repo) }} --pattern cargo-mutants-x86_64-unknown-linux-gnu.tar.gz --output {{ quote(mutants_archive) }} --skip-existing
+    gh release download {{ quote(just_tag) }} --repo {{ quote(just_repo) }} --pattern {{ quote(file_name(just_archive)) }} --output {{ quote(just_archive) }} --skip-existing
+    docker build --build-arg "uid=$(id -u)" --iidfile target/mutation-image \
+        --build-arg mutants_archive={{ quote(mutants_archive) }} --build-arg mutants_sha256={{ quote(mutants_sha256) }} \
+        --build-arg just_archive={{ quote(just_archive) }} --build-arg just_sha256={{ quote(just_sha256) }} \
+        --file checks/mutation.Dockerfile .
 
 bounded := "docker run --rm --init --pull=never --network none --cap-drop=ALL --security-opt=no-new-privileges --cpus 2 --memory 2048m --memory-swap 2048m --pids-limit 256 --entrypoint /usr/bin/timeout"
 
