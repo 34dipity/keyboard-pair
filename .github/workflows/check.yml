@@ -43,7 +43,7 @@ jobs:
       - name: Install the project tools
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.14
+          version: v2026.12.14
           sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
           cache_key_prefix: mise-${{ hashFiles('mise.toml', 'Cargo.lock') }}
 
