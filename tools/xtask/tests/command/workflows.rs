@@ -71,3 +71,36 @@ fn reject_a_moving_action_tag() {
         Some("unpinned-uses"),
     );
 }
+
+fn just(args: &[&str]) -> String {
+    let output = Command::new("mise")
+        .current_dir("../..")
+        .args(["x", "--", "just"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn mutation_archives_use_distinct_paths_for_distinct_releases() {
+    for tool in ["mutants", "just"] {
+        let archive = |tag: &str| {
+            just(&[
+                "--set",
+                &format!("{tool}_tag"),
+                tag,
+                "--evaluate",
+                &format!("{tool}_archive"),
+            ])
+        };
+        assert_ne!(archive("1.2.3"), archive("1.2.4"));
+    }
+}
+
+#[test]
+fn mutation_recipes_use_the_project_version_of_just() {
+    let tag = just(&["--evaluate", "just_tag"]);
+    assert_eq!(just(&["--version"]), format!("just {tag}"));
+}
