@@ -31,7 +31,7 @@ audit-snapshot:
 _mutation-image:
     mkdir -p target/tool-downloads
     gh release download v27.1.0 --repo sourcefrog/cargo-mutants --pattern cargo-mutants-x86_64-unknown-linux-gnu.tar.gz --dir target/tool-downloads --skip-existing
-    gh release download 1.59.0 --repo casey/just --pattern just-1.59.0-x86_64-unknown-linux-musl.tar.gz --dir target/tool-downloads --skip-existing
+    gh release download 1.60.0 --repo casey/just --pattern just-1.60.0-x86_64-unknown-linux-musl.tar.gz --dir target/tool-downloads --skip-existing
     docker build --build-arg "uid=$(id -u)" --iidfile target/mutation-image --file checks/mutation.Dockerfile .
 
 bounded := "docker run --rm --init --pull=never --network none --cap-drop=ALL --security-opt=no-new-privileges --cpus 2 --memory 2048m --memory-swap 2048m --pids-limit 256 --entrypoint /usr/bin/timeout"

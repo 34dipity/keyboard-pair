@@ -3,10 +3,10 @@ FROM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca
 COPY target/tool-downloads/*.tar.gz /tmp/
 RUN cd /tmp && printf '%s  %s\n' \
     dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e cargo-mutants-x86_64-unknown-linux-gnu.tar.gz \
-    409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e just-1.59.0-x86_64-unknown-linux-musl.tar.gz \
+    c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131 just-1.60.0-x86_64-unknown-linux-musl.tar.gz \
     | sha256sum --check - \
     && tar -xzf cargo-mutants-x86_64-unknown-linux-gnu.tar.gz -C /usr/local/bin cargo-mutants \
-    && tar -xzf just-1.59.0-x86_64-unknown-linux-musl.tar.gz -C /usr/local/bin just
+    && tar -xzf just-1.60.0-x86_64-unknown-linux-musl.tar.gz -C /usr/local/bin just
 RUN apt-get update && apt-get install -y --no-install-recommends \
     at-spi2-core dbus-daemon desktop-file-utils fonts-dejavu-core gtk-update-icon-cache \
     libglib2.0-bin libgtk-3-bin libgtk-4-dev librsvg2-common pkg-config util-linux xauth xdotool xvfb

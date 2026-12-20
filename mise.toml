@@ -1,6 +1,6 @@
 [tools]
 rust = "1.100.1"
-just = "1.59.0"
+just = "1.60.0"
 "aqua:rustsec/rustsec/cargo-audit" = "0.22.2"
 "cargo:cargo-machete" = "0.10.1"
 gitleaks = "8.30.1"
