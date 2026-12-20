@@ -11,7 +11,9 @@ impl Drop for Staging {
 }
 
 fn desktop_session() -> Command {
-    Command::new("dbus-run-session")
+    let mut session = Command::new("dbus-run-session");
+    session.arg("--config-file=tests/desktop-session.conf");
+    session
 }
 
 #[test]
