@@ -1,5 +1,5 @@
 [tools]
-rust = "1.100.0"
+rust = "1.100.1"
 just = "1.59.0"
 "aqua:rustsec/rustsec/cargo-audit" = "0.22.2"
 "cargo:cargo-machete" = "0.10.1"

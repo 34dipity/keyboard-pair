@@ -1,4 +1,4 @@
-FROM rust:1.100.0-slim-trixie@sha256:6014030547c3168bb80e700b7aaf653fbb92e5ac1e2712c49a1c9ec1beea49d8
+FROM rust:1.100.1-slim-trixie@sha256:bdf548b9314415469f081d13981d641e7720fb716ca288af2006993cdf8fd819
 
 COPY target/tool-downloads/*.tar.gz /tmp/
 RUN cd /tmp && printf '%s  %s\n' \
