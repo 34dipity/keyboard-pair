@@ -10,11 +10,16 @@ check: _lint test audit
 check-bluez:
     cargo run --quiet --locked --package xtask -- check-bluez
 
+check-workflows:
+    actionlint .github/workflows/*.y*ml
+    zizmor --offline --pedantic --strict-collection --no-config .github/workflows/*.y*ml
+
 _lint:
     just --unstable --fmt --check
     cargo fmt --all --check
-    cargo check --workspace --locked --all-targets
-    cargo clippy --workspace --locked --all-targets -- -D warnings
+    cargo check --workspace --locked --all-targets --all-features
+    cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+    cargo test --locked --package xtask --features workflow-tests --test command workflows::
     mise x -- cargo-machete
 
 test:
