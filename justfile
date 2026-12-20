@@ -5,7 +5,7 @@ data := env("XDG_DATA_HOME", env("HOME") / ".local/share")
 default:
     @just --list
 
-check: _lint test audit
+check: check-workflows _lint test audit
 
 check-bluez:
     cargo run --quiet --locked --package xtask -- check-bluez
