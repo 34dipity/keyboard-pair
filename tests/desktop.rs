@@ -10,6 +10,41 @@ impl Drop for Staging {
     }
 }
 
+fn desktop_session() -> Command {
+    Command::new("dbus-run-session")
+}
+
+#[test]
+fn menu_tests_ignore_desktop_services_from_the_host() {
+    let root = Staging(glib::mkdtemp(std::env::temp_dir().join("pairing bus XXXXXX")).unwrap());
+    let services = root.0.join("dbus-1/services");
+    std::fs::create_dir_all(&services).unwrap();
+    let service = "org.example.HostService";
+    std::fs::write(
+        services.join(format!("{service}.service")),
+        format!("[D-BUS Service]\nName={service}\nExec=/bin/false\n"),
+    )
+    .unwrap();
+    let names = desktop_session()
+        .env("XDG_DATA_HOME", &root.0)
+        .args([
+            "--",
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.freedesktop.DBus",
+            "--object-path",
+            "/org/freedesktop/DBus",
+            "--method",
+            "org.freedesktop.DBus.ListActivatableNames",
+        ])
+        .output()
+        .unwrap();
+    assert!(names.status.success(), "{names:?}");
+    assert!(!String::from_utf8(names.stdout).unwrap().contains(service));
+}
+
 #[test]
 fn staged_installation_resolves_the_same_executable_from_the_menu() {
     let root = Staging(glib::mkdtemp(std::env::temp_dir().join("pairing test XXXXXX")).unwrap());
@@ -60,7 +95,7 @@ fn staged_installation_resolves_the_same_executable_from_the_menu() {
             .is_file()
     );
     assert!(!install("target/no-such-executable").status.success());
-    let launch = Command::new("dbus-run-session")
+    let launch = desktop_session()
         .args([
             "--",
             "xvfb-run",
