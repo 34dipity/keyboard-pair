@@ -74,9 +74,18 @@ It leaves saved devices, trust settings, and desktop notification preferences in
 
 ## Build and check the app
 
-Use Linux with BlueZ, GTK 4.14 or later, and mise.
-Install the GTK development files, `pkg-config`, a C compiler, `desktop-file-utils`, and `gtk-update-icon-cache`.
-Review the tool versions in `mise.toml` and run the commands from the repository root.
+Use Linux with BlueZ, GTK 4.14 or later, Git, and [mise](https://mise.jdx.dev/getting-started.html).
+Install the [GTK development files](https://gtk-rs.org/gtk4-rs/stable/latest/book/installation_linux.html), `pkg-config`, a C compiler, `desktop-file-utils`, and `gtk-update-icon-cache`.
+On Ubuntu 24.04, install the packages with `apt-get`.
+
+```sh
+sudo apt-get update
+sudo apt-get install bluez build-essential ca-certificates curl desktop-file-utils \
+  git gtk-update-icon-cache libgtk-4-dev librsvg2-common pkg-config
+```
+
+Clone the [repository](https://github.com/P4suta/keyboard-pair) and open its root directory.
+Review [the tool versions](../mise.toml) before trusting the configuration.
 
 ```sh
 mise trust
@@ -87,7 +96,9 @@ mise x -- just install
 The installer places `keyboard-pair` in `~/.local/bin` and installs the menu entry and icon under the user data directory.
 Add `~/.local/bin` to `PATH` for terminal access.
 
-Run `mise x -- just check` for formatting, lint, type checks, tests, and dependency and secret scans.
+Install the test dependencies below before running `mise x -- just check`.
+The command runs formatting checks, linters, type checks, tests, and scans for secrets and vulnerable dependencies.
+Run `mise x -- just check-workflows` to check only the GitHub Actions configuration.
 The dependency audit needs network access and Git.
 It checks `Cargo.lock` with both the current [RustSec database](https://rustsec.org/) and the [revision the project pins](../tools/xtask/src/audit.rs).
 After the first successful download, run `mise x -- just audit-snapshot` to repeat the pinned check without fetching advisories.
@@ -98,6 +109,16 @@ Run `mise x -- just audit` to fetch advisories, check the lockfile, and scan for
 Run `mise x -- just test` to check pairing on a private D-Bus session and a virtual display.
 Install the DejaVu Sans font for the layout checks.
 The tests need `dbus-daemon`, `dbus-run-session`, `gdbus`, `gtk-launch`, `script`, `timeout`, `xauth`, `xdotool`, and `xvfb-run`.
+
+On Ubuntu 24.04, add the test tools after installing the build dependencies.
+
+```sh
+sudo apt-get install at-spi2-core dbus-daemon fonts-dejavu-core libglib2.0-bin \
+  libgtk-3-bin util-linux xauth xdotool xvfb
+mise x -- rustup component add rustfmt clippy
+mise x -- just check
+```
+
 The [test service](../tests/bluez/pairing.rs) sends sample codes to the app and checks that the app removes its agent.
 The [window tests](../tests/bluez/window.rs) check that the digits stay visible during entry and disappear on cancellation.
 
