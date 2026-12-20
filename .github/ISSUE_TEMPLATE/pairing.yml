@@ -1,0 +1,39 @@
+name: Keyboard pairing problem
+description: Report a problem with discovery, code entry, or reconnection.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Omit pairing codes, Bluetooth addresses, device names, and raw logs.
+        [Report security issues privately][1].
+
+        [1]: https://github.com/P4suta/keyboard-pair/security/advisories/new
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Affected interface
+      options:
+        - App window
+        - Terminal
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Test environment
+      description: Include the model, Linux distribution, and BlueZ version.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Mention whether the keyboard was already paired.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+      description: Describe where pairing stopped and whether a code appeared.
+    validations:
+      required: true

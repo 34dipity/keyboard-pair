@@ -1,5 +1,8 @@
 #[path = "command/bluez.rs"]
 mod bluez;
+#[cfg(feature = "workflow-tests")]
+#[path = "command/workflows.rs"]
+mod workflows;
 
 use std::fs;
 use std::path::PathBuf;

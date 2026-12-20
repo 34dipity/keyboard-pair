@@ -1,0 +1,29 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>P4suta/renovate-config"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^justfile$/"
+      ],
+      "matchStrings": [
+        "(?:mutants|just)_repo := \"(?<depName>[^\"]+)\"\\s+\\w+_tag := \"(?<currentValue>v?[0-9.]+)\"\\s+\\w+_sha256 := \"(?<currentDigest>[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "github-release-attachments"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Review mutation tool updates with the container checks before merging.",
+      "matchPackageNames": [
+        "casey/just",
+        "sourcefrog/cargo-mutants",
+        "rust"
+      ],
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+name: Linux checks
+
+on:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Linux checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the full history for Gitleaks
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install GTK and the virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            at-spi2-core build-essential dbus-daemon desktop-file-utils \
+            fonts-dejavu-core gtk-update-icon-cache libglib2.0-bin \
+            libgtk-3-bin libgtk-4-dev librsvg2-common pkg-config \
+            util-linux xauth xdotool xvfb
+
+      - name: Cache Cargo downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Install the project tools
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: v2026.12.14
+          sha256: 84f22ab67d913ff12e98d6275c0a5aa4d11bcfa6cd2e55deda364982575c336a
+          cache_key_prefix: mise-${{ hashFiles('mise.toml', 'Cargo.lock') }}
+
+      - name: Install Rust components
+        run: mise x -- rustup component add rustfmt clippy
+
+      - name: Run the project checks
+        run: mise x -- just check
