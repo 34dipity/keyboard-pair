@@ -7,6 +7,10 @@ Put the keyboard in pairing mode.
 Choose **Pair** beside the matching name and identifier.
 The code appears in the same window.
 
+![Keyboard Pairing shows a sample code for REALFORCE_2 with three of six digits entered.](images/pairing-code.png)
+
+The screenshot uses a simulated keyboard.
+Use the code in your own window.
 Type all six digits on the selected keyboard, including any leading zeros.
 Press Enter on that keyboard.
 The app shows the number of digits entered when the keyboard reports it.
@@ -110,3 +114,6 @@ The design records explain [where the code appears](adr/display-passkeys-in-the-
 
 Run `mise x -- just mutations` to test mutations in the app and its test runner.
 See [mutation testing](mutation-testing.md) for prerequisites, resource limits, and results.
+
+Read [how to contribute](../CONTRIBUTING.md) to report a problem or propose a change.
+Use the [private reporting channel](../SECURITY.md) for security concerns.
