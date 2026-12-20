@@ -7,8 +7,9 @@ The fast checks include the [runner tests](../tools/xtask/tests/command.rs) and 
 They run without Docker.
 
 Use an x86-64 Linux host with Docker, GitHub CLI, and access to public releases.
-The [image build](../checks/mutation.Dockerfile) downloads dependencies and checks the hashes of the tool archives.
-The image pins Rust 1.100.1, cargo-mutants 27.1.0, and just 1.60.0.
+The [build recipe](../justfile) pins the release tags and checksums for cargo-mutants and just.
+It downloads each release to a separate path.
+The [container build](../checks/mutation.Dockerfile) pins the Rust image and verifies both archives before extraction.
 
 Preview the [candidate list](https://mutants.rs/list.html) for both packages in the [Cargo workspace](https://doc.rust-lang.org/cargo/reference/workspaces.html).
 
