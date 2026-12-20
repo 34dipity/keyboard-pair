@@ -20,12 +20,12 @@ jobs:
 
 fn check(source: &str, expected_error: Option<&str>) {
     let project = Project::new();
-    fs::copy("../../justfile", project.0.join("justfile")).unwrap();
     fs::create_dir_all(project.0.join(".github/workflows")).unwrap();
     project.write(".github/workflows/check.yml", source);
-    let output = Command::new("just")
-        .arg("check-workflows")
-        .current_dir(&project.0)
+    let output = Command::new("mise")
+        .current_dir("../..")
+        .args(["x", "--", "just", "check-workflows"])
+        .arg(project.0.join(".github/workflows"))
         .output()
         .unwrap();
     let report = format!(
