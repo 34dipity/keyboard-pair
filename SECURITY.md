@@ -1,6 +1,6 @@
 # Report a security issue
 
-Use [GitHub private vulnerability reporting](https://github.com/P4suta/keyboard-pair/security/advisories/new) to contact the maintainers.
+Use [GitHub private vulnerability reporting](https://github.com/34dipity/keyboard-pair/security/advisories/new) to contact the maintainers.
 Keep suspected vulnerabilities out of public issues and pull requests.
 
 Include the commit, Linux distribution, BlueZ version, and steps to reproduce the problem.

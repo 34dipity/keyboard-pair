@@ -84,7 +84,7 @@ sudo apt-get install bluez build-essential ca-certificates curl desktop-file-uti
   git gtk-update-icon-cache libgtk-4-dev librsvg2-common pkg-config
 ```
 
-Clone the [repository](https://github.com/P4suta/keyboard-pair) and open its root directory.
+Clone the [repository](https://github.com/34dipity/keyboard-pair) and open its root directory.
 Review [the tool versions](../mise.toml) before trusting the configuration.
 
 ```sh
