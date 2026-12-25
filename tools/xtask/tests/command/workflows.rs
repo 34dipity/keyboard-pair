@@ -113,6 +113,7 @@ fn only_linux_needs_the_app_and_a_display_for_the_check() {
         .output()
         .unwrap();
     let commands = String::from_utf8(plan.stderr).unwrap();
+    assert!(plan.status.success(), "{commands}");
     let desktop = ["--workspace", "xvfb-run"];
     let needed = desktop.map(|word| commands.contains(word));
     assert_eq!(needed, [cfg!(target_os = "linux"); 2], "{commands}");
