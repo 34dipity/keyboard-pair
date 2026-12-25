@@ -104,3 +104,16 @@ fn mutation_recipes_use_the_project_version_of_just() {
     let tag = just(&["--evaluate", "just_tag"]);
     assert_eq!(just(&["--version"]), format!("just {tag}"));
 }
+
+#[test]
+fn only_linux_needs_the_app_and_a_display_for_the_check() {
+    let plan = Command::new("mise")
+        .current_dir("../..")
+        .args(["x", "--", "just", "--dry-run", "check"])
+        .output()
+        .unwrap();
+    let commands = String::from_utf8(plan.stderr).unwrap();
+    let desktop = ["--workspace", "xvfb-run"];
+    let needed = desktop.map(|word| commands.contains(word));
+    assert_eq!(needed, [cfg!(target_os = "linux"); 2], "{commands}");
+}
