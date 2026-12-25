@@ -5,7 +5,13 @@ data := env("XDG_DATA_HOME", env("HOME") / ".local/share")
 default:
     @just --list
 
+[linux]
 check: check-workflows _lint test audit
+
+[macos]
+check: check-workflows _lint-tools audit
+    cargo clippy --locked --package xtask --all-targets --all-features -- -D warnings
+    cargo test --locked --package xtask
 
 check-bluez:
     cargo run --quiet --locked --package xtask -- check-bluez
@@ -14,11 +20,13 @@ check-workflows directory=".github/workflows":
     mise x -- actionlint {{ quote(directory) }}/*.y*ml
     mise x -- zizmor --offline --pedantic --strict-collection --no-config {{ quote(directory) }}/*.y*ml
 
-_lint:
-    mise x -- just --unstable --fmt --check
-    cargo fmt --all --check
+_lint: _lint-tools
     cargo check --workspace --locked --all-targets --all-features
     cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+
+_lint-tools:
+    mise x -- just --unstable --fmt --check
+    cargo fmt --all --check
     cargo test --locked --package xtask --features workflow-tests --test command workflows::
     mise x -- cargo-machete
 

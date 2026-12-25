@@ -98,6 +98,7 @@ Add `~/.local/bin` to `PATH` for terminal access.
 
 Install the test dependencies below before running `mise x -- just check`.
 The command runs formatting checks, linters, type checks, tests, and scans for secrets and vulnerable dependencies.
+On macOS it leaves out the app, because the app needs GTK and a Linux display.
 Run `mise x -- just check-workflows` to check only the GitHub Actions configuration.
 The dependency audit needs network access and Git.
 It checks `Cargo.lock` with both the current [RustSec database](https://rustsec.org/) and the [revision the project pins](../tools/xtask/src/audit.rs).
