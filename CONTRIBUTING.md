@@ -2,7 +2,7 @@
 
 ## Reproduce a problem
 
-Read the [pairing guide](docs/README.md) and check for an [existing issue](https://github.com/P4suta/keyboard-pair/issues).
+Read the [pairing guide](docs/README.md) and check for an [existing issue](https://github.com/34dipity/keyboard-pair/issues).
 Describe the keyboard model, Linux distribution, BlueZ version, and the steps that led to the problem.
 Mention whether you used the window or the terminal.
 Describe what you expected and what happened.

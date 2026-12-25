@@ -5,7 +5,7 @@ Pair Bluetooth keyboards on Linux and read the six-digit code in a window or ter
 ## Installation
 
 ```sh
-git clone https://github.com/P4suta/keyboard-pair.git
+git clone https://github.com/34dipity/keyboard-pair.git
 cd keyboard-pair
 # Install mise and the Linux packages in docs/README.md before continuing.
 mise trust

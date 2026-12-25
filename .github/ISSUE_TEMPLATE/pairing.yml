@@ -7,7 +7,7 @@ body:
         Omit pairing codes, Bluetooth addresses, device names, and raw logs.
         [Report security issues privately][1].
 
-        [1]: https://github.com/P4suta/keyboard-pair/security/advisories/new
+        [1]: https://github.com/34dipity/keyboard-pair/security/advisories/new
   - type: dropdown
     id: interface
     attributes:
